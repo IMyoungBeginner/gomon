@@ -1,0 +1,33 @@
+{{define "content"}}
+<main class="wrap">
+  <div class="toolbar">
+    <div class="chips" id="cats"></div>
+    <span class="count" id="count">--</span>
+    <button type="button" class="btn" id="refresh">刷新</button>
+  </div>
+  <div class="notice" id="notice" hidden></div>
+  <div class="hint" id="guardHint" hidden>
+    安装与卸载需要以 <span class="mono">--allow-destructive</span> 启动 gomon；启动/停止不受此限制。
+    应用端口监听全部网卡，请配合防火墙限制访问范围。
+  </div>
+  <div class="appgrid" id="grid">
+    <div class="empty">加载中…</div>
+  </div>
+</main>
+
+<template id="appTpl">
+  <article class="appcard">
+    <div class="appcard-head">
+      <span class="dot"></span>
+      <h2 class="aname"></h2>
+      <span class="tag acat"></span>
+      <span class="tag astate"></span>
+    </div>
+    <p class="adesc"></p>
+    <div class="ameta"><span class="mono aimage"></span></div>
+    <div class="aports"></div>
+    <div class="ajob" hidden><span class="spin"></span><span class="ajobmsg"></span></div>
+    <div class="dactions"></div>
+  </article>
+</template>
+{{end}}

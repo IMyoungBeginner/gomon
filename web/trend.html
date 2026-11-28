@@ -1,0 +1,50 @@
+{{define "content"}}
+<main class="wrap trend">
+  <div class="toolbar">
+    <div class="seg" id="rangeSeg">
+      <button type="button" data-min="1">1 分钟</button>
+      <button type="button" data-min="5">5 分钟</button>
+      <button type="button" data-min="15">15 分钟</button>
+      <button type="button" data-min="60" class="on">1 小时</button>
+    </div>
+    <a class="btn sm ghost" id="csvLink" href="/api/export?type=trend&minutes=60">导出 CSV</a>
+    <span class="count" id="pointCount">--</span>
+  </div>
+
+  <section class="card accent-blue">
+    <div class="card-head">
+      <h2>CPU 使用率</h2>
+      <span class="stat" id="cpuNow">--</span>
+    </div>
+    <canvas id="cpuChart" height="160"></canvas>
+  </section>
+
+  <section class="card accent-purple">
+    <div class="card-head">
+      <h2>内存使用率</h2>
+      <span class="stat" id="memNow">--</span>
+    </div>
+    <canvas id="memChart" height="160"></canvas>
+  </section>
+
+  <section class="card accent-green">
+    <div class="card-head">
+      <h2>系统负载（1 分钟）</h2>
+      <span class="stat" id="loadNow">--</span>
+    </div>
+    <canvas id="loadChart" height="160"></canvas>
+  </section>
+
+  <section class="card accent-cyan">
+    <div class="card-head">
+      <h2>网络速率</h2>
+      <span class="stat" id="netNow">--</span>
+    </div>
+    <canvas id="netChart" height="160"></canvas>
+    <div class="legend">
+      <span><i class="sw rx"></i>接收</span>
+      <span><i class="sw tx"></i>发送</span>
+    </div>
+  </section>
+</main>
+{{end}}

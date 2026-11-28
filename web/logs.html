@@ -1,0 +1,17 @@
+{{define "content"}}
+<main class="wrap logs">
+  <div class="toolbar">
+    <select id="fileSel" class="select"></select>
+    <input id="filter" type="search" placeholder="过滤关键字…" autocomplete="off" spellcheck="false">
+    <label class="check"><input id="follow" type="checkbox" checked> 自动刷新</label>
+    <label class="check"><input id="wrap" type="checkbox" checked> 自动换行</label>
+    <span class="count" id="logMeta">--</span>
+  </div>
+
+  <section class="card accent-teal">
+    <div class="notice" id="logNotice" hidden></div>
+    <pre class="logbox" id="logBox" hidden></pre>
+    <div class="empty" id="logEmpty">加载中…</div>
+  </section>
+</main>
+{{end}}

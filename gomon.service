@@ -1,0 +1,42 @@
+# gomon systemd 单元模板（手动安装时使用；install.sh 会自动生成一份）
+# 将下面的路径替换为实际路径后：
+#   cp gomon.service /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now gomon
+
+[Unit]
+Description=gomon - lightweight Linux server monitor
+Documentation=https://localhost/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gomon
+Group=gomon
+ExecStart=/opt/gomon/gomon --config /etc/gomon/config.json
+Restart=always
+RestartSec=3
+
+# 加固项：Linux 监控只需要读取 /proc 与监听非特权端口
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+
+# 资源上限：实测常驻约 15MB / 空闲 <0.5% CPU，此处留足余量
+MemoryMax=64M
+CPUQuota=20%
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

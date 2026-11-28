@@ -1,0 +1,48 @@
+{{define "content"}}
+<main class="wrap">
+  <div class="toolbar">
+    <input id="filter" type="search" placeholder="过滤容器…" autocomplete="off" spellcheck="false">
+    <label class="check"><input id="onlyRunning" type="checkbox"> 仅显示运行中</label>
+    <span class="count" id="count">--</span>
+    <button type="button" class="btn" id="refresh">刷新</button>
+  </div>
+  <div class="notice" id="notice" hidden></div>
+  <div class="dlist" id="list">
+    <div class="empty">加载中…</div>
+  </div>
+</main>
+
+<template id="cardTpl">
+  <article class="dcard">
+    <div class="dcard-head">
+      <span class="dot"></span>
+      <h2 class="dname"></h2>
+      <span class="dstate"></span>
+      <span class="dimage"></span>
+    </div>
+    <div class="dmeta">
+      <span class="dstatus"></span>
+      <span class="dports"></span>
+    </div>
+    <div class="dactions">
+      <button type="button" class="btn sm" data-act="start">启动</button>
+      <button type="button" class="btn sm" data-act="stop">停止</button>
+      <button type="button" class="btn sm" data-act="restart">重启</button>
+      <button type="button" class="btn sm ghost toggle" data-act="toggle" aria-expanded="false">详情</button>
+    </div>
+    <div class="ddetail" hidden>
+      <div class="dstats">
+        <div><span>CPU</span><b class="dcpu">--</b></div>
+        <div><span>内存</span><b class="dmem">--</b></div>
+        <div><span>网络 收/发</span><b class="dnet">--</b></div>
+        <div><span>进程数</span><b class="dpids">--</b></div>
+      </div>
+      <div class="dlog-head">
+        <span>日志 · 末尾 200 行</span>
+        <button type="button" class="btn sm ghost logbtn">刷新日志</button>
+      </div>
+      <pre class="dlog"></pre>
+    </div>
+  </article>
+</template>
+{{end}}

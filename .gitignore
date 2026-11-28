@@ -1,0 +1,18 @@
+# 构建产物
+/gomon
+/gomon-*
+/bin/
+/dist/
+
+# 本地配置与数据
+*.local.json
+config.local.json
+
+# 临时文件与日志
+*.log
+*.tmp
+.DS_Store
+
+# 编辑器
+.idea/
+.vscode/

@@ -1,0 +1,118 @@
+{{define "content"}}
+<main class="grid">
+  <section class="card accent-blue">
+    <div class="card-head">
+      <h2>CPU</h2>
+      <span class="stat" id="cpuPct">--</span>
+    </div>
+    <canvas id="cpuChart" height="72"></canvas>
+    <div class="cores" id="cores"></div>
+  </section>
+
+  <section class="card accent-purple">
+    <div class="card-head">
+      <h2>内存</h2>
+      <span class="stat" id="memPct">--</span>
+    </div>
+    <canvas id="memChart" height="72"></canvas>
+    <div class="rows">
+      <div class="row"><span>已用</span><b id="memUsed">--</b></div>
+      <div class="row"><span>可用</span><b id="memAvail">--</b></div>
+      <div class="row"><span>缓存</span><b id="memCached">--</b></div>
+      <div class="row" id="swapRow" hidden><span>Swap</span><b id="swapUsed">--</b></div>
+    </div>
+  </section>
+
+  <section class="card accent-amber">
+    <div class="card-head">
+      <h2>系统负载</h2>
+      <span class="stat" id="load1">--</span>
+    </div>
+    <canvas id="loadChart" height="72"></canvas>
+    <div class="loads">
+      <div><span>1 分钟</span><b id="load1v">--</b></div>
+      <div><span>5 分钟</span><b id="load5v">--</b></div>
+      <div><span>15 分钟</span><b id="load15v">--</b></div>
+      <div><span>线程</span><b id="tasks">--</b></div>
+    </div>
+  </section>
+
+  <section class="card accent-cyan">
+    <div class="card-head">
+      <h2>网络</h2>
+      <span class="stat" id="netRate">--</span>
+    </div>
+    <canvas id="netChart" height="72"></canvas>
+    <div class="rows">
+      <div class="row"><span>接收</span><b id="rxRate">--</b></div>
+      <div class="row"><span>发送</span><b id="txRate">--</b></div>
+      <div class="row"><span>累计 收/发</span><b id="netTotal">--</b></div>
+      <div class="row"><span>公网 IP</span><b id="publicIP" class="mono">--</b></div>
+      <div class="row"><span>NAT 类型</span><b id="natType">--</b></div>
+    </div>
+    <div class="ifaces" id="ifaces"></div>
+  </section>
+
+  <section class="card wide accent-green">
+    <div class="card-head">
+      <h2>磁盘</h2>
+      <span class="stat" id="diskCount">--</span>
+      <a class="btn sm ghost" href="/api/export?type=disks">CSV</a>
+    </div>
+    <div class="disks" id="disks">
+      <div class="empty">加载中…</div>
+    </div>
+  </section>
+
+  <section class="card wide accent-teal" id="svcCard" hidden>
+    <div class="card-head">
+      <h2>服务</h2>
+      <span class="stat" id="svcSummary">--</span>
+    </div>
+    <div class="svc-list" id="svcList"></div>
+  </section>
+
+  <section class="card wide accent-orange">
+    <div class="card-head">
+      <h2>进程</h2>
+      <div class="tools">
+        <input id="filter" type="search" placeholder="过滤进程…" autocomplete="off" spellcheck="false">
+        <div class="seg" id="sortSeg">
+          <button type="button" data-sort="cpu" class="on">CPU</button>
+          <button type="button" data-sort="mem">内存</button>
+        </div>
+        <a class="btn sm ghost" href="/api/export?type=procs">导出 CSV</a>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>PID</th>
+            <th>用户</th>
+            <th>名称</th>
+            <th class="num">CPU%</th>
+            <th class="num">内存%</th>
+            <th class="num">RSS</th>
+            <th class="num">线程</th>
+            <th>状态</th>
+          </tr>
+        </thead>
+        <tbody id="procBody">
+          <tr><td colspan="8" class="empty">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="procModal" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="pdTitle">
+    <div class="modal-head">
+      <h2 id="pdTitle">进程详情</h2>
+      <button type="button" class="btn sm ghost" id="pdClose">关闭</button>
+    </div>
+    <div class="pd-grid" id="pdBody"></div>
+  </div>
+</div>
+{{end}}

@@ -1,0 +1,34 @@
+{{define "login"}}<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>gomon · 登录</title>
+<link rel="stylesheet" href="/style.css?v=3">
+<link rel="icon" href="data:,">
+</head>
+<body class="login-body">
+<main class="login-wrap">
+  <form class="login-card" method="post" action="/login" autocomplete="on">
+    <div class="login-brand">
+      <span class="pulse live"></span>
+      <span class="logo">gomon</span>
+    </div>
+    <p class="login-sub">轻量 Linux 监控面板</p>
+    {{if .Error}}<div class="notice">{{.Error}}</div>{{end}}
+    <label class="field">
+      <span>用户名</span>
+      <input name="user" type="text" autocomplete="username" required autofocus>
+    </label>
+    <label class="field">
+      <span>密码</span>
+      <input name="password" type="password" autocomplete="current-password" required>
+    </label>
+    <input type="hidden" name="next" value="{{.Next}}">
+    <button class="btn primary" type="submit">登录</button>
+  </form>
+</main>
+</body>
+</html>
+{{end}}

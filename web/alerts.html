@@ -1,0 +1,40 @@
+{{define "content"}}
+<main class="wrap alerts">
+  <section class="card accent-amber">
+    <div class="card-head">
+      <h2>告警规则</h2>
+      <span class="stat" id="firingCount">--</span>
+    </div>
+    <div class="rows">
+      <div class="row"><span>规则数量</span><b id="ruleCount">--</b></div>
+      <div class="row"><span>通知通道</span><b id="webhookState">--</b></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>规则</th>
+            <th>条件</th>
+            <th class="num">当前值</th>
+            <th>状态</th>
+            <th>持续</th>
+          </tr>
+        </thead>
+        <tbody id="ruleBody">
+          <tr><td colspan="5" class="empty">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card accent-purple">
+    <div class="card-head">
+      <h2>最近事件</h2>
+      <span class="stat" id="eventCount">--</span>
+    </div>
+    <div class="ev-list" id="evList">
+      <div class="empty">加载中…</div>
+    </div>
+  </section>
+</main>
+{{end}}

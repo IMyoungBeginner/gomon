@@ -1,0 +1,149 @@
+{{define "content"}}
+<main class="wrap net">
+  <section class="card accent-blue">
+    <div class="card-head">
+      <h2>公网 IP</h2>
+      <span class="stat" id="publicCount">--</span>
+    </div>
+    <div class="rows">
+      <div class="row"><span>IPv4</span><b id="publicV4" class="mono">--</b></div>
+      <div class="row"><span>IPv6</span><b id="publicV6" class="mono">--</b></div>
+      <div class="row"><span>NAT 类型</span><b id="natType">--</b></div>
+      <div class="row"><span>出口映射</span><b id="natMapped" class="mono">--</b></div>
+    </div>
+    <div class="hint" id="natNote" hidden></div>
+    <div class="empty" id="publicEmpty" hidden>网卡上未直接配置公网地址（若在 NAT 之后，出口公网 IP 无法从本机获知）</div>
+  </section>
+
+  <section class="card accent-green">
+    <div class="card-head">
+      <h2>TCP 连接状态</h2>
+      <span class="stat" id="connTotal">--</span>
+    </div>
+    <div class="chips" id="states"><div class="empty">加载中…</div></div>
+    <div class="rows">
+      <div class="row"><span>监听端口</span><b id="listenTotal">--</b></div>
+      <div class="row"><span>对外暴露</span><b id="exposedTotal">--</b></div>
+      <div class="row"><span>收包错误 / 丢包</span><b id="rxErr">--</b></div>
+      <div class="row"><span>发包错误 / 丢包</span><b id="txErr">--</b></div>
+      <div class="row"><span>套接字 / TCP / UDP</span><b id="sockUse">--</b></div>
+      <div class="row"><span>conntrack</span><b id="conntrack">--</b></div>
+    </div>
+  </section>
+
+  <section class="card accent-cyan">
+    <div class="card-head">
+      <h2>网卡</h2>
+      <span class="stat" id="ifaceCount">--</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>网卡</th>
+            <th>状态</th>
+            <th class="num">速率 ↓ / ↑</th>
+            <th class="num">峰值 ↓ / ↑</th>
+            <th class="num">利用率 ↓ / ↑</th>
+            <th class="num">MTU</th>
+            <th>MAC</th>
+            <th>地址</th>
+          </tr>
+        </thead>
+        <tbody id="ifaceBody">
+          <tr><td colspan="8" class="empty">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card accent-purple">
+    <div class="card-head">
+      <h2>路由表</h2>
+      <div class="tools">
+        <div class="seg" id="routeSeg">
+          <button type="button" data-family="" class="on">全部</button>
+          <button type="button" data-family="ipv4">IPv4</button>
+          <button type="button" data-family="ipv6">IPv6</button>
+        </div>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>族</th>
+            <th>目标</th>
+            <th>网关</th>
+            <th>网卡</th>
+            <th class="num">度量</th>
+          </tr>
+        </thead>
+        <tbody id="routeBody">
+          <tr><td colspan="5" class="empty">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card accent-teal">
+    <div class="card-head">
+      <h2>DNS 与邻居</h2>
+      <span class="mono" id="dnsSource">--</span>
+    </div>
+    <div class="rows">
+      <div class="row"><span>DNS 服务器</span><b id="dnsServers">--</b></div>
+      <div class="row"><span>搜索域</span><b id="dnsSearch">--</b></div>
+    </div>
+    <div class="table-wrap" style="margin-top:12px">
+      <table>
+        <thead>
+          <tr>
+            <th>IP 地址</th>
+            <th>MAC</th>
+            <th>网卡</th>
+            <th>状态</th>
+          </tr>
+        </thead>
+        <tbody id="arpBody">
+          <tr><td colspan="4" class="empty">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card accent-amber">
+    <div class="card-head">
+      <h2>监听端口</h2>
+      <div class="tools">
+        <input id="filter" type="search" placeholder="过滤地址 / 端口 / 进程…" autocomplete="off" spellcheck="false">
+        <div class="seg" id="protoSeg">
+          <button type="button" data-proto="" class="on">全部</button>
+          <button type="button" data-proto="tcp">TCP</button>
+          <button type="button" data-proto="udp">UDP</button>
+        </div>
+        <label class="check"><input id="onlyExposed" type="checkbox"> 仅对外</label>
+        <button type="button" class="btn sm" id="refresh">刷新</button>
+        <a class="btn sm ghost" href="/api/export?type=listeners">导出 CSV</a>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>协议</th>
+            <th>地址</th>
+            <th class="num">端口</th>
+            <th>进程</th>
+            <th>用户</th>
+            <th>范围</th>
+          </tr>
+        </thead>
+        <tbody id="listenBody">
+          <tr><td colspan="6" class="empty">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+{{end}}
