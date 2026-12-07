@@ -1,3 +1,7 @@
+// 单进程详情采集：汇总 /proc/<pid> 下的 FD 数量、IO 统计、cgroup 归属、
+// 启动时间、命令行与内核等待点等只读信息。
+//
+// 权限不足的字段留空而不报错，保证详情页在受限环境下仍能展示可用部分。
 package collect
 
 import (
@@ -104,10 +108,29 @@ func (c *Collector) ProcDetail(pid int) (model.ProcDetail, error) {
 			if p.PID == pid {
 				d.CPU = p.CPU
 				d.MemPct = p.Mem
+				d.WaitChan = p.WaitChan
+				d.StateSec = p.StateSec
+				d.Stuck = p.Stuck
+				d.StuckReason = p.StuckReason
 				break
 			}
 		}
 	}
+	// 详情页补充实时等待点，避免快照滞后导致误判。
+	if w := readWaitChan(base); w != "" {
+		d.WaitChan = w
+	}
+	if d.WaitChan == "" && d.State == "D" {
+		d.WaitChan = "unknown"
+	}
+	if d.StateSec > 0 {
+		if verdict := judgeStuck(d.State, d.StateSec, d.WaitChan); verdict.Stuck {
+			d.Stuck = true
+			d.StuckReason = verdict.Reason
+		}
+	}
+	// 列出该进程正在等待的文件锁持有者。
+	d.BlockedBy = lockHolders(base)
 	return d, nil
 }
 

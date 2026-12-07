@@ -1,3 +1,5 @@
+// STUN 解析与 NAT 分类测试：覆盖 Binding 响应解析（XOR-MAPPED-ADDRESS / MAPPED-ADDRESS）
+// 与 NAT 类型判定逻辑。
 package collect
 
 import (

@@ -1,3 +1,8 @@
+{{/*
+  layout.html：所有页面共用的外框模板（顶栏、导航、页脚、脚本引入）。
+  各页面模板只定义 "content" 片段，由本模板统一套壳；标题、页脚与页面脚本
+  由服务端 renderPage 按 pageSpecs 注入。
+*/}}
 {{define "layout"}}<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -5,7 +10,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>{{.Title}}</title>
-<link rel="stylesheet" href="/style.css?v=3">
+<link rel="stylesheet" href="/style.css?v=8">
 <link rel="icon" href="data:,">
 </head>
 <body>
@@ -41,13 +46,17 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/></svg>
       日志
     </a>
+    {{if .EasyTier}}<a href="/easytier"{{if eq .Active "easytier"}} class="on"{{end}}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 7l3 3M17 17l-3-3"/></svg>
+      组网
+    </a>{{end}}
     <a href="/docker"{{if eq .Active "docker"}} class="on"{{end}}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg>
       Docker
     </a>
-    <a href="/apps"{{if eq .Active "apps"}} class="on"{{end}}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><circle cx="17" cy="17" r="3"/></svg>
-      应用
+    <a href="/files"{{if eq .Active "files"}} class="on"{{end}}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      文件
     </a>
   </nav>
   <div class="host">
@@ -67,8 +76,8 @@
 {{template "content" .}}
 
 <footer>{{.Footer}}</footer>
-<script src="/realtime.js?v=2" defer></script>
-{{if .Script}}<script src="{{.Script}}?v=2" defer></script>{{end}}
+<script src="/realtime.js?v=4" defer></script>
+{{if .Script}}<script src="{{.Script}}?v=5" defer></script>{{end}}
 </body>
 </html>
 {{end}}

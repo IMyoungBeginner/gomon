@@ -1,3 +1,6 @@
+// 内存采集：解析 /proc/meminfo 的 MemTotal / MemAvailable / SwapTotal / SwapFree 等行。
+//
+// 同时返回 MemTotal，供进程 RSS 占比计算复用，避免重复读文件。
 package collect
 
 import (

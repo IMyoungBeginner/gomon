@@ -1,5 +1,21 @@
+{{/*
+  index.html：概览页内容片段。展示健康评分、CPU / 内存 / 负载 / 网络曲线、磁盘列表、
+  systemd 服务状态与进程表格（含进程详情弹窗），数据由 app.js 渲染。
+*/}}
 {{define "content"}}
 <main class="grid">
+  <section class="card wide health" id="healthCard">
+    <div class="health-head">
+      <div class="health-ring" id="healthRing"><b id="healthScore">--</b></div>
+      <div class="health-meta">
+        <h2>系统健康</h2>
+        <span class="health-grade" id="healthGrade">评估中…</span>
+      </div>
+      <span class="count" id="healthIssueCount"></span>
+    </div>
+    <ul class="health-list" id="healthList"></ul>
+  </section>
+
   <section class="card accent-blue">
     <div class="card-head">
       <h2>CPU</h2>
@@ -80,6 +96,7 @@
         <div class="seg" id="sortSeg">
           <button type="button" data-sort="cpu" class="on">CPU</button>
           <button type="button" data-sort="mem">内存</button>
+          <button type="button" data-sort="stuck">卡死优先</button>
         </div>
         <a class="btn sm ghost" href="/api/export?type=procs">导出 CSV</a>
       </div>
@@ -96,10 +113,12 @@
             <th class="num">RSS</th>
             <th class="num">线程</th>
             <th>状态</th>
+            <th>等待点</th>
+            <th class="act">操作</th>
           </tr>
         </thead>
         <tbody id="procBody">
-          <tr><td colspan="8" class="empty">加载中…</td></tr>
+          <tr><td colspan="10" class="empty">加载中…</td></tr>
         </tbody>
       </table>
     </div>

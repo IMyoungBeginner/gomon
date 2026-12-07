@@ -1,3 +1,8 @@
+// NAT 类型探测：向 STUN 服务器发送 Binding 请求，读取公网映射地址，
+// 据此判断出口是否处于 NAT 之后以及 NAT 的类型（全锥 / 受限锥等）。
+//
+// 探测在独立 goroutine 中周期执行，结果通过 publish 回调写入 atomic.Value，
+// 不阻塞主采集循环；STUN 报文解析拆为纯函数（parseSTUNBinding / parseXORMapped）便于测试。
 package collect
 
 import (

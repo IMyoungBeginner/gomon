@@ -1,5 +1,7 @@
 // Package probe 对配置的 http/tcp 目标做周期性可用性探测。
 // 探测在独立 goroutine 中并发执行，结果以只读快照对外提供。
+//
+// HTTP 拨测同时统计响应延迟与 TLS 证书剩余天数；结果可被告警引擎消费（probe 规则）。
 package probe
 
 import (

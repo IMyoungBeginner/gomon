@@ -1,3 +1,5 @@
+// 采集层纯函数测试：覆盖 /proc/stat 与 /proc/<pid>/stat 的解析，
+// 以及挂载点八进制转义的处理。
 package collect
 
 import "testing"

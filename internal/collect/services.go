@@ -1,3 +1,7 @@
+// systemd 服务状态采集：调用 systemctl show 读取配置中指定的单元，
+// 得到 ActiveState / SubState / 内存占用 / 重启次数等信息。
+//
+// 仅在 config 中配置了服务列表时才执行，采样间隔 15 秒；未配置时不产生任何子进程。
 package collect
 
 import (

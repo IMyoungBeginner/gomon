@@ -1,3 +1,8 @@
+// 连接状态采集：解析 /proc/net/{tcp,tcp6,udp,udp6}，统计监听端口与 TCP 状态分布，
+// 并把套接字 inode 映射回进程（pid / 进程名 / 属主用户）。
+//
+// 扫描结果缓存 netCacheTTL（5 秒），进程归属缓存 procCacheTTL（30 秒），
+// 避免高频遍历 /proc/<pid>/fd 带来的开销。
 package collect
 
 import (

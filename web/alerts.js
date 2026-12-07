@@ -1,3 +1,5 @@
+// alerts.js：告警中心页逻辑。渲染告警规则状态与最近触发事件，
+// 通过 WebSocket 实时接收告警变化，断线时回退轮询。
 (function () {
   'use strict';
 

@@ -1,4 +1,8 @@
 // Package config 负责命令行、环境变量与 JSON 配置文件的合并、校验及密码校验。
+//
+// 配置来源优先级：命令行 flag > 环境变量（GOMON_*）> JSON 配置文件 > 内置默认值。
+// 本包只负责「读入并归一化配置」，不做任何采集或业务判定；密码以 PBKDF2 风格的
+// 加盐哈希形式保存（HashPassword / Verify），明文不落盘。
 package config
 
 import (
@@ -62,6 +66,18 @@ type LogConfig struct {
 	Lines int       `json:"lines"`
 }
 
+// ProcConfig 进程管理配置。AllowKill 为真时才允许通过面板终止进程，默认关闭。
+type ProcConfig struct {
+	AllowKill bool `json:"allow_kill"`
+}
+
+// FileConfig 文件管理配置。Root 为空表示关闭文件管理；
+// 浏览与下载在 Root 设置后即可用，上传与删除还需 allow_destructive。
+type FileConfig struct {
+	Root        string `json:"root"`
+	MaxUploadMB int    `json:"max_upload_mb"`
+}
+
 // ProbeTarget 拨测目标。Type 支持 http 与 tcp。
 type ProbeTarget struct {
 	Name         string `json:"name"`
@@ -84,27 +100,47 @@ type AlertRuleSet struct {
 	History int          `json:"history"`
 }
 
+// EasyTierConfig EasyTier 组网监控配置。
+// CLI 为 easytier-cli 可执行文件路径，留空则从 PATH 查找；
+// RPCPortal 为 easytier-core 的 RPC 地址，留空使用默认 127.0.0.1:15888；
+// Expose 为 true 时面板只监听 EasyTier 虚拟 IP，不再向公网暴露。
+type EasyTierConfig struct {
+	CLI       string `json:"cli"`
+	RPCPortal string `json:"rpc_portal"`
+	Expose    bool   `json:"expose"`
+	// GHProxy 为下载官方安装脚本时使用的 GitHub 代理前缀，留空使用内置默认值。
+	GHProxy string `json:"gh_proxy"`
+}
+
 // Config 运行配置。加载优先级：命令行 > 环境变量 > 配置文件 > 默认值。
 type Config struct {
-	Host         string       `json:"host"`
-	Port         int          `json:"port"`
-	User         string       `json:"user"`
-	PasswordHash string       `json:"password_hash"`
-	Salt         string       `json:"salt"`
-	Interval     int          `json:"interval"`
-	ProcInterval int          `json:"proc_interval"`
-	DiskInterval int          `json:"disk_interval"`
-	ProcLimit    int          `json:"proc_limit"`
-	TrustProxy   bool         `json:"trust_proxy"`
-	DockerSocket string       `json:"docker_socket"`
-	Disk         DiskRule     `json:"disk"`
-	Net          NetRule      `json:"net"`
-	Services     []string     `json:"services"`
-	Alerts       AlertRuleSet `json:"alerts"`
-	Probes       ProbeRule    `json:"probes"`
-	Logs         LogConfig    `json:"logs"`
+	Host         string         `json:"host"`
+	Port         int            `json:"port"`
+	User         string         `json:"user"`
+	PasswordHash string         `json:"password_hash"`
+	Salt         string         `json:"salt"`
+	Interval     int            `json:"interval"`
+	ProcInterval int            `json:"proc_interval"`
+	DiskInterval int            `json:"disk_interval"`
+	ProcLimit    int            `json:"proc_limit"`
+	TrustProxy   bool           `json:"trust_proxy"`
+	DockerSocket string         `json:"docker_socket"`
+	Disk         DiskRule       `json:"disk"`
+	Net          NetRule        `json:"net"`
+	Services     []string       `json:"services"`
+	Alerts       AlertRuleSet   `json:"alerts"`
+	Probes       ProbeRule      `json:"probes"`
+	Logs         LogConfig      `json:"logs"`
+	Files        FileConfig     `json:"files"`
+	Proc         ProcConfig     `json:"proc"`
+	EasyTier     EasyTierConfig `json:"easytier"`
 
-	// AllowDestructive 控制删除容器/镜像等危险操作，默认关闭。
+	// EasyTierCollectInterval 为组网状态采集周期（秒）。
+	// 组网状态由后台协程周期采集后写入快照，HTTP 接口只读快照，
+	// 因此该周期决定了页面数据的刷新延迟。默认 10 秒。
+	EasyTierCollectInterval int `json:"easytier_collect_interval"`
+
+	// AllowDestructive 控制文件上传/删除等危险操作，默认关闭。
 	AllowDestructive bool `json:"allow_destructive"`
 	// SessionTTL 为登录会话有效期（分钟），默认 720。
 	SessionTTL int `json:"session_ttl"`
@@ -114,28 +150,32 @@ type Config struct {
 	Insecure   bool   `json:"-"`
 	Once       bool   `json:"-"`
 	ShowVer    bool   `json:"-"`
+	Diagnose   bool   `json:"-"`
+	JSON       bool   `json:"-"`
 	ConfigPath string `json:"-"`
 	Version    string `json:"-"`
 }
 
 func defaults() *Config {
 	return &Config{
-		Host:         "127.0.0.1",
-		Port:         8080,
-		User:         "admin",
-		Interval:     5,
-		ProcInterval: 10,
-		DiskInterval: 15,
-		ProcLimit:    30,
-		DockerSocket: "/var/run/docker.sock",
-		SessionTTL:   720,
-		Net:          NetRule{Exclude: []string{"^lo$"}, STUNServers: defaultSTUNServers()},
+		Host:                    "127.0.0.1",
+		Port:                    8080,
+		User:                    "admin",
+		Interval:                5,
+		ProcInterval:            10,
+		DiskInterval:            15,
+		ProcLimit:               30,
+		DockerSocket:            "/var/run/docker.sock",
+		SessionTTL:              720,
+		EasyTierCollectInterval: 10,
+		Net:                     NetRule{Exclude: []string{"^lo$"}, STUNServers: defaultSTUNServers()},
 		Alerts: AlertRuleSet{
 			Rules:   defaultAlertRules(),
 			History: 200,
 		},
 		Probes: ProbeRule{Interval: 30},
 		Logs:   LogConfig{Lines: 200},
+		Files:  FileConfig{MaxUploadMB: 1024},
 	}
 }
 
@@ -177,10 +217,20 @@ func Load(args []string) (*Config, error) {
 		insecure     = fs.Bool("insecure", false, "允许无密码监听非回环地址（不推荐）")
 		once         = fs.Bool("once", false, "打印一次采样结果后退出")
 		showVer      = fs.Bool("version", false, "打印版本号后退出")
+		diagnose     = fs.Bool("diagnose", false, "离线体检：采集当前指标并输出健康报告后退出")
+		jsonOut      = fs.Bool("json", false, "以 JSON 输出体检报告（配合 --diagnose）")
 
-		allowDestructive = fs.Bool("allow-destructive", false, "允许删除容器/镜像等危险操作")
+		allowDestructive = fs.Bool("allow-destructive", false, "允许文件上传/删除等危险操作")
+		allowKill        = fs.Bool("allow-kill", false, "允许通过面板终止进程，默认关闭")
 		sessionTTL       = fs.Int("session-ttl", 0, "登录会话有效期（分钟），默认 720")
 		stunServers      = fs.String("stun-servers", "", "逗号分隔的 STUN 服务器，none 表示关闭 NAT 探测")
+		filesRoot        = fs.String("files-root", "", "文件管理根目录，留空关闭文件管理")
+		filesMaxUpload   = fs.Int("files-max-upload-mb", 0, "单次上传大小上限（MB），默认 100")
+		etCLI            = fs.String("easytier-cli", "", "easytier-cli 可执行文件路径，默认从 PATH 查找")
+		etRPCPortal      = fs.String("easytier-rpc", "", "easytier-core RPC 地址，默认 127.0.0.1:15888")
+		etExpose         = fs.Bool("easytier-expose", false, "仅监听 EasyTier 虚拟 IP，避免面板直接暴露在公网")
+		etGHProxy        = fs.String("easytier-gh-proxy", "", "下载 EasyTier 官方脚本使用的 GitHub 代理前缀，默认 https://ghfast.top/")
+		etCollect        = fs.Int("easytier-collect-interval", 10, "EasyTier 组网状态采集周期（秒）")
 	)
 	if err := fs.Parse(args); err != nil {
 		return nil, err
@@ -189,9 +239,15 @@ func Load(args []string) (*Config, error) {
 	cfg := defaults()
 	if *cfgPath != "" {
 		if err := loadFile(cfg, *cfgPath); err != nil {
-			return nil, err
+			if !*diagnose {
+				return nil, err
+			}
+			// 体检模式必须在故障机上可用，配置损坏时回退默认值继续。
+			fmt.Fprintf(os.Stderr, "gomon: 体检模式忽略配置文件错误: %v\n", err)
+			*cfg = *defaults()
+		} else {
+			cfg.ConfigPath = *cfgPath
 		}
-		cfg.ConfigPath = *cfgPath
 	}
 	applyEnv(cfg)
 
@@ -233,15 +289,41 @@ func Load(args []string) (*Config, error) {
 	if set["allow-destructive"] {
 		cfg.AllowDestructive = *allowDestructive
 	}
+	if set["allow-kill"] {
+		cfg.Proc.AllowKill = *allowKill
+	}
 	if set["session-ttl"] {
 		cfg.SessionTTL = *sessionTTL
 	}
 	if set["stun-servers"] {
 		cfg.Net.STUNServers = parseSTUNList(*stunServers)
 	}
+	if set["files-root"] {
+		cfg.Files.Root = *filesRoot
+	}
+	if set["files-max-upload-mb"] {
+		cfg.Files.MaxUploadMB = *filesMaxUpload
+	}
+	if set["easytier-cli"] {
+		cfg.EasyTier.CLI = *etCLI
+	}
+	if set["easytier-rpc"] {
+		cfg.EasyTier.RPCPortal = *etRPCPortal
+	}
+	if set["easytier-expose"] {
+		cfg.EasyTier.Expose = *etExpose
+	}
+	if set["easytier-gh-proxy"] {
+		cfg.EasyTier.GHProxy = *etGHProxy
+	}
+	if set["easytier-collect-interval"] {
+		cfg.EasyTierCollectInterval = *etCollect
+	}
 	cfg.Insecure = *insecure
 	cfg.Once = *once
 	cfg.ShowVer = *showVer
+	cfg.Diagnose = *diagnose
+	cfg.JSON = *jsonOut
 
 	if err := cfg.finalize(); err != nil {
 		return nil, err
@@ -256,6 +338,73 @@ func loadFile(cfg *Config, path string) error {
 	}
 	if err := json.Unmarshal(b, cfg); err != nil {
 		return fmt.Errorf("解析配置文件失败: %w", err)
+	}
+	return nil
+}
+
+// SetEasyTierExpose 更新配置中的组网暴露开关并落盘到配置文件。
+//
+// 供面板的「一键启用组网隐藏」使用：改写配置后需重启服务才能生效，
+// 因此这里只负责持久化，不触发重启。路径为空表示没有配置文件可写。
+//
+// 只改动 easytier.expose 这一个键，保留用户配置文件原有的键集合，
+// 避免把全部默认值回写进配置文件。
+func (c *Config) SetEasyTierExpose(expose bool) error {
+	if c.ConfigPath == "" {
+		return errors.New("未指定配置文件，无法保存组网暴露设置")
+	}
+	c.EasyTier.Expose = expose
+
+	// 读取现有配置，保留用户手写的键。
+	var doc map[string]any
+	b, err := os.ReadFile(c.ConfigPath)
+	if err != nil {
+		return fmt.Errorf("读取配置文件失败: %w", err)
+	}
+	if len(b) > 0 {
+		if err := json.Unmarshal(b, &doc); err != nil {
+			return fmt.Errorf("解析配置文件失败: %w", err)
+		}
+	}
+	if doc == nil {
+		doc = map[string]any{}
+	}
+
+	et, ok := doc["easytier"].(map[string]any)
+	if !ok {
+		et = map[string]any{}
+	}
+	et["expose"] = expose
+	doc["easytier"] = et
+
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return fmt.Errorf("序列化配置失败: %w", err)
+	}
+	out = append(out, '\n')
+
+	// 先写临时文件再原子替换，避免写坏配置文件导致服务无法启动。
+	dir := filepath.Dir(c.ConfigPath)
+	tmp, err := os.CreateTemp(dir, ".gomon-config-*.tmp")
+	if err != nil {
+		return fmt.Errorf("创建临时配置文件失败: %w", err)
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+
+	if _, err := tmp.Write(out); err != nil {
+		tmp.Close()
+		return fmt.Errorf("写入临时配置文件失败: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("关闭临时配置文件失败: %w", err)
+	}
+	// 保留原有权限，配置文件通常是 0600。
+	if fi, err := os.Stat(c.ConfigPath); err == nil {
+		_ = os.Chmod(tmpName, fi.Mode().Perm())
+	}
+	if err := os.Rename(tmpName, c.ConfigPath); err != nil {
+		return fmt.Errorf("替换配置文件失败: %w", err)
 	}
 	return nil
 }
@@ -287,6 +436,9 @@ func applyEnv(cfg *Config) {
 	if v := os.Getenv("GOMON_ALLOW_DESTRUCTIVE"); v == "1" || strings.EqualFold(v, "true") {
 		cfg.AllowDestructive = true
 	}
+	if v := os.Getenv("GOMON_ALLOW_KILL"); v == "1" || strings.EqualFold(v, "true") {
+		cfg.Proc.AllowKill = true
+	}
 	if v := os.Getenv("GOMON_SESSION_TTL"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
 			cfg.SessionTTL = n
@@ -294,6 +446,26 @@ func applyEnv(cfg *Config) {
 	}
 	if v := os.Getenv("GOMON_STUN_SERVERS"); v != "" {
 		cfg.Net.STUNServers = parseSTUNList(v)
+	}
+	if v := os.Getenv("GOMON_FILES_ROOT"); v != "" {
+		cfg.Files.Root = v
+	}
+	if v := os.Getenv("GOMON_FILES_MAX_UPLOAD_MB"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Files.MaxUploadMB = n
+		}
+	}
+	if v := os.Getenv("GOMON_EASYTIER_CLI"); v != "" {
+		cfg.EasyTier.CLI = v
+	}
+	if v := os.Getenv("GOMON_EASYTIER_RPC"); v != "" {
+		cfg.EasyTier.RPCPortal = v
+	}
+	if v := os.Getenv("GOMON_EASYTIER_EXPOSE"); v == "1" || strings.EqualFold(v, "true") {
+		cfg.EasyTier.Expose = true
+	}
+	if v := os.Getenv("GOMON_EASYTIER_GH_PROXY"); v != "" {
+		cfg.EasyTier.GHProxy = v
 	}
 }
 
@@ -371,6 +543,22 @@ func (c *Config) finalize() error {
 	if err := c.Logs.normalize(); err != nil {
 		return err
 	}
+	c.Files.MaxUploadMB = clamp(c.Files.MaxUploadMB, 1, 102400)
+	// 体检模式不提供文件服务，跳过根目录存在性校验。
+	if c.Files.Root != "" && !c.Diagnose {
+		abs, err := filepath.Abs(c.Files.Root)
+		if err != nil {
+			return fmt.Errorf("files.root 路径无效: %w", err)
+		}
+		st, err := os.Stat(abs)
+		if err != nil {
+			return fmt.Errorf("files.root 不可访问: %w", err)
+		}
+		if !st.IsDir() {
+			return fmt.Errorf("files.root 不是目录: %s", abs)
+		}
+		c.Files.Root = abs
+	}
 	if c.Port < 1 || c.Port > 65535 {
 		return fmt.Errorf("端口无效: %d", c.Port)
 	}
@@ -392,7 +580,7 @@ func (c *Config) finalize() error {
 	if c.PasswordHash != "" && c.Salt == "" {
 		return errors.New("配置包含 password_hash 但缺少 salt")
 	}
-	if !c.AuthEnabled() && !c.Insecure && !isLoopback(c.Host) {
+	if !c.AuthEnabled() && !c.Insecure && !c.Diagnose && !isLoopback(c.Host) {
 		return fmt.Errorf("拒绝在非回环地址 %s 上无密码启动；请使用 --password 或确认风险后加 --insecure", c.Host)
 	}
 	return nil
@@ -422,6 +610,24 @@ func (c *Config) Verify(user, password string) bool {
 // ListenAddr 返回 host:port 形式监听地址。
 func (c *Config) ListenAddr() string {
 	return net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
+}
+
+// ApplyEasyTierHost 把监听地址切换到 EasyTier 虚拟 IP，使面板只经组网可达、不直接暴露在公网。
+//
+// 虚拟 IP 属于非回环地址，因此沿用「无密码不得监听非回环」的约束。
+func (c *Config) ApplyEasyTierHost(ip string) error {
+	ip = strings.TrimSpace(ip)
+	if ip == "" {
+		return errors.New("EasyTier 虚拟 IP 为空")
+	}
+	if net.ParseIP(ip) == nil {
+		return fmt.Errorf("EasyTier 虚拟 IP 无效: %s", ip)
+	}
+	if !c.AuthEnabled() && !c.Insecure && !c.Diagnose {
+		return fmt.Errorf("拒绝在非回环地址 %s 上无密码启动；请使用 --password 或确认风险后加 --insecure", ip)
+	}
+	c.Host = ip
+	return nil
 }
 
 func isLoopback(host string) bool {

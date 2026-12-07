@@ -1,3 +1,5 @@
+// network.js：网络页逻辑。渲染公网 IP 与 NAT 类型、网卡、路由、DNS、ARP、
+// 监听端口、TCP 状态与 socket/conntrack 统计，支持关键字过滤与协议筛选。
 (function () {
   'use strict';
 

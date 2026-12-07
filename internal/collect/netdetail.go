@@ -1,3 +1,7 @@
+// 网络明细采集：网卡静态信息、路由表、DNS、ARP 表、socket 统计与 conntrack。
+//
+// 这类数据变化慢，因此整体按 netDetailTTL（15 秒）缓存；解析逻辑拆成独立纯函数
+// （parseIPv4Routes / parseResolvConf / parseARP / parseSockStat 等）便于单测。
 package collect
 
 import (

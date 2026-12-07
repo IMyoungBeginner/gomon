@@ -1,4 +1,14 @@
 // Package collect 负责从 /proc 与系统调用采集指标，并以原子快照对外发布。
+//
+// 本包是采集层的总入口：Collector 在独立 goroutine 内按分级间隔采集 CPU / 内存 /
+// 磁盘 / 网络 / 进程 / systemd 服务，结果整体写入 atomic.Value，HTTP 与 WebSocket
+// 只做无锁读取，实现「单写多读」。
+//
+// 各采集项拆分到独立文件：
+//   - cpu.go / mem.go / disk.go / net.go：基础指标
+//   - proc.go / procfs.go / procdetail.go / stuck.go / kill.go：进程相关
+//   - netstat.go / netdetail.go / stun.go：网络明细与 NAT 探测
+//   - services.go：systemd 单元状态
 package collect
 
 import (
@@ -12,6 +22,7 @@ import (
 
 	"gomon/internal/alert"
 	"gomon/internal/config"
+	"gomon/internal/health"
 	"gomon/internal/model"
 )
 
@@ -40,6 +51,8 @@ type Collector struct {
 	procs         atomic.Value // procSnapshot
 	services      atomic.Value // model.ServiceList
 	alertState    atomic.Value // model.AlertState
+	healthRep     atomic.Value // model.HealthReport
+	prevStat      model.Snapshot
 	statEvents    atomic.Value // chan struct{}，关闭通道广播新快照
 	procEvents    atomic.Value // chan struct{}，关闭通道广播新进程列表
 	serviceEvents atomic.Value // chan struct{}，关闭通道广播服务状态
@@ -82,6 +95,7 @@ func New(cfg *config.Config) *Collector {
 	c.procs.Store(procSnapshot{Items: []model.Proc{}})
 	c.services.Store(model.ServiceList{Items: []model.Service{}})
 	c.alertState.Store(model.AlertState{Rules: []model.AlertRuleStatus{}, Events: []model.AlertEvent{}})
+	c.healthRep.Store(model.HealthReport{Grade: "unknown", GradeText: "评估中", Checks: []model.HealthCheck{}})
 	c.statEvents.Store(make(chan struct{}))
 	c.procEvents.Store(make(chan struct{}))
 	c.serviceEvents.Store(make(chan struct{}))
@@ -168,7 +182,10 @@ func (c *Collector) sampleStat() {
 	if snap.CPU.Cores == nil {
 		snap.CPU.Cores = []float64{}
 	}
+	prev := c.prevStat
 	c.snap.Store(snap)
+	c.prevStat = snap
+	c.healthRep.Store(health.Evaluate(snap, c.Services().Items, c.currentProcs(), prev))
 	c.appendTrend(snap)
 	c.alerts.Evaluate(snap)
 	if c.prober != nil {
@@ -329,4 +346,18 @@ func (c *Collector) Ready() bool {
 		return false
 	}
 	return time.Since(time.Unix(s.Ts, 0)) < time.Duration(3*c.cfg.Interval)*time.Second
+}
+
+// Health 返回最近一次健康评估结果。
+func (c *Collector) Health() model.HealthReport {
+	v, _ := c.healthRep.Load().(model.HealthReport)
+	if v.Checks == nil {
+		v.Checks = []model.HealthCheck{}
+	}
+	return v
+}
+
+// KillProc 终止指定进程，由 HTTP 层在鉴权、CSRF 与开关校验通过后调用。
+func (c *Collector) KillProc(pid int, action model.KillAction) error {
+	return killProcess(pid, action)
 }

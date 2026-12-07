@@ -1,3 +1,6 @@
+// Docker 接口层：/api/docker/ 下的容器列表、日志、统计与启停。
+//
+// 安全约束：容器 ID / 名称需通过 containerIDPattern 校验；写操作必须通过 csrfOK。
 package server
 
 import (
@@ -161,6 +164,11 @@ func csrfOK(r *http.Request) bool {
 	if r.Header.Get("X-Requested-With") != "gomon" {
 		return false
 	}
+	// 浏览器按页面地址计算 Sec-Fetch-Site，不受反向代理改写 Host 影响。
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "same-origin", "none":
+		return true
+	}
 	origin := r.Header.Get("Origin")
 	if origin == "" {
 		origin = r.Header.Get("Referer")
@@ -175,7 +183,17 @@ func csrfOK(r *http.Request) bool {
 	if u.Host == "" {
 		return true // 相对 Referer，无法判断来源，交由自定义头兜底
 	}
-	return strings.EqualFold(u.Host, r.Host)
+	if strings.EqualFold(u.Host, r.Host) {
+		return true
+	}
+	// 反向代理可能改写 Host，额外参考 X-Forwarded-Host。
+	if fwd := r.Header.Get("X-Forwarded-Host"); fwd != "" {
+		h := strings.TrimSpace(strings.Split(fwd, ",")[0])
+		if h != "" && strings.EqualFold(u.Host, h) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) writeDockerError(w http.ResponseWriter, err error) {

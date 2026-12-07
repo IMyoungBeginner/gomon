@@ -1,0 +1,171 @@
+{{/*
+  easytier.html：EasyTier 组网页内容片段。展示本机节点信息、组网对端、路由表、
+  流量统计与连接器管理，数据由 easytier.js 轮询渲染。
+*/}}
+{{define "content"}}
+<main class="wrap net">
+  <div class="notice" id="etExposure" hidden></div>
+  <div class="notice" id="etNotice" hidden></div>
+
+  <section class="card accent-blue">
+    <div class="card-head">
+      <h2>面板访问方式</h2>
+      <span class="stat" id="etExposureState">--</span>
+    </div>
+    <div class="rows">
+      <div class="row"><span>组网访问地址</span><b id="etMeshURL" class="mono">--</b></div>
+      <div class="row"><span>本机虚拟 IP</span><b id="etVirtualIP" class="mono">--</b></div>
+      <div class="row"><span>实际监听地址</span><b id="etListenAddr" class="mono">--</b></div>
+      <div class="row"><span>组网暴露模式</span><b id="etExposeMode">--</b></div>
+      <div class="row"><span>公网直接暴露</span><b id="etPublicExposed">--</b></div>
+      <div class="row"><span>密码认证</span><b id="etAuthState">--</b></div>
+    </div>
+    <div class="tools" id="etExposeTools">
+      <button type="button" class="btn sm" id="etExposeToggle">--</button>
+      <span class="hint" id="etExposeHint"></span>
+    </div>
+  </section>
+
+  <section class="card accent-blue">
+    <div class="card-head">
+      <h2>EasyTier 安装</h2>
+      <span class="stat" id="etInstallState">--</span>
+    </div>
+    <div class="rows">
+      <div class="row"><span>本体安装</span><b id="etInstalled">--</b></div>
+      <div class="row"><span>命令行工具</span><b id="etCLIInstalled">--</b></div>
+      <div class="row"><span>核心版本</span><b id="etCoreVersion" class="mono">--</b></div>
+      <div class="row"><span>服务状态</span><b id="etServiceActive">--</b></div>
+      <div class="row"><span>安装目录</span><b id="etInstallPath" class="mono">--</b></div>
+    </div>
+    <div class="tools">
+      <button type="button" class="btn sm" id="etInstall">安装</button>
+      <button type="button" class="btn sm" id="etUninstall">卸载</button>
+    </div>
+  </section>
+
+  <section class="card accent-blue">
+    <div class="card-head">
+      <h2>本机节点</h2>
+      <span class="stat" id="etState">加载中…</span>
+    </div>
+    <div class="rows">
+      <div class="row"><span>网络名称</span><b id="etNetName" class="mono">--</b></div>
+      <div class="row"><span>虚拟 IP</span><b id="etIPv4" class="mono">--</b></div>
+      <div class="row"><span>主机名</span><b id="etHost" class="mono">--</b></div>
+      <div class="row"><span>Peer ID</span><b id="etPeerID" class="mono">--</b></div>
+      <div class="row"><span>版本</span><b id="etVersion" class="mono">--</b></div>
+      <div class="row"><span>NAT 类型</span><b id="etNatType">--</b></div>
+      <div class="row"><span>公网地址</span><b id="etPublicIP" class="mono">--</b></div>
+      <div class="row"><span>监听协议</span><b id="etListeners" class="mono">--</b></div>
+    </div>
+    <div class="empty" id="etNodeEmpty" hidden>EasyTier 未运行或未安装</div>
+  </section>
+
+  <section class="card accent-green">
+    <div class="card-head">
+      <h2>流量统计</h2>
+      <span class="stat" id="etTraffic">--</span>
+    </div>
+    <div class="rows">
+      <div class="row"><span>累计接收</span><b id="etRx" class="mono">--</b></div>
+      <div class="row"><span>累计发送</span><b id="etTx" class="mono">--</b></div>
+      <div class="row"><span>组网对端</span><b id="etPeerNum">--</b></div>
+    </div>
+  </section>
+
+  <section class="card accent-cyan">
+    <div class="card-head">
+      <h2>组网对端</h2>
+      <span class="stat" id="etPeerCount">--</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>主机名</th>
+            <th>虚拟 IP</th>
+            <th class="num">延迟</th>
+            <th class="num">丢包</th>
+            <th>隧道</th>
+            <th>NAT 类型</th>
+            <th class="num">收 / 发</th>
+          </tr>
+        </thead>
+        <tbody id="etPeers">
+          <tr><td colspan="7" class="empty">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card accent-purple">
+    <div class="card-head">
+      <h2>路由表</h2>
+      <span class="stat" id="etRouteCount">--</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>目标网段</th>
+            <th>下一跳</th>
+            <th>主机名</th>
+            <th class="num">代价</th>
+          </tr>
+        </thead>
+        <tbody id="etRoutes">
+          <tr><td colspan="4" class="empty">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card accent-amber">
+    <div class="card-head">
+      <h2>配置文件</h2>
+      <div class="tools">
+        <button type="button" class="btn sm" id="etConfigToggle">编辑配置</button>
+      </div>
+    </div>
+    <div class="rows">
+      <div class="row"><span>配置路径</span><b id="etConfigPath" class="mono">--</b></div>
+      <div class="row"><span>最后修改</span><b id="etConfigModified">--</b></div>
+    </div>
+    <div id="etConfigEditor" class="cfg-editor" hidden>
+      <textarea id="etConfigContent" class="mono" rows="14" spellcheck="false" autocomplete="off"></textarea>
+      <div class="tools">
+        <input id="etConfigSecret" type="password" placeholder="新的组网密钥（留空表示不修改）" autocomplete="new-password" spellcheck="false">
+        <button type="button" class="btn sm" id="etConfigSave">保存并重启组网</button>
+        <button type="button" class="btn sm ghost" id="etConfigCancel">取消</button>
+      </div>
+      <span class="hint">network_secret 以占位符显示，保存时保留原值；填入上面的输入框可替换为新密钥。保存会校验 TOML 语法并备份原文件。</span>
+    </div>
+  </section>
+
+  <section class="card accent-amber">
+    <div class="card-head">
+      <h2>连接器</h2>
+      <div class="tools">
+        <input id="etConnURL" type="text" placeholder="tcp://1.2.3.4:11010" autocomplete="off" spellcheck="false">
+        <button type="button" class="btn sm" id="etConnAdd">添加</button>
+        <button type="button" class="btn sm" id="refresh">刷新</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>地址</th>
+            <th>状态</th>
+            <th class="act"></th>
+          </tr>
+        </thead>
+        <tbody id="etConns">
+          <tr><td colspan="3" class="empty">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+{{end}}

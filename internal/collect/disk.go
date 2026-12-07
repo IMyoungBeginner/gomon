@@ -1,3 +1,8 @@
+// 磁盘采集：发现真实块设备并统计容量、inode 与读写速率。
+//
+// 容量来自 Statfs，速率来自 /proc/diskstats 的累计计数差值（diskIOSampler 保存上次计数）。
+// 只保留真实块设备上的常见文件系统（fsAllowed），虚拟文件系统与 loop 设备被忽略，
+// 并通过 config 的排除正则（exclude）过滤指定挂载路径。
 package collect
 
 import (

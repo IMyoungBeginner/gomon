@@ -1,12 +1,43 @@
+{{/*
+  docker.html：Docker 容器页内容片段。展示容器卡片列表、名称过滤、仅看运行中筛选
+  与项目分组操作，数据由 docker.js 渲染。
+
+  上方为 Compose 部署面板：粘贴 compose 内容或指定主机文件后部署项目；
+  项目分组标题处提供「下线」操作，移除该项目下的容器与网络。
+*/}}
 {{define "content"}}
 <main class="wrap">
   <div class="toolbar">
-    <input id="filter" type="search" placeholder="过滤容器…" autocomplete="off" spellcheck="false">
-    <label class="check"><input id="onlyRunning" type="checkbox"> 仅显示运行中</label>
-    <span class="count" id="count">--</span>
-    <button type="button" class="btn" id="refresh">刷新</button>
+    <div class="tb-left">
+      <input id="filter" type="search" placeholder="过滤容器…" autocomplete="off" spellcheck="false">
+      <label class="check"><input id="onlyRunning" type="checkbox"> 仅显示运行中</label>
+    </div>
+    <div class="tb-right">
+      <span class="count" id="count">--</span>
+      <button type="button" class="btn sm" id="composeToggle">Compose 部署</button>
+      <button type="button" class="btn sm" id="refresh">刷新</button>
+    </div>
   </div>
   <div class="notice" id="notice" hidden></div>
+
+  <section class="card compose-card" id="composeCard" hidden>
+    <div class="card-head">
+      <h2>Compose 部署</h2>
+      <span class="stat" id="composeState">--</span>
+    </div>
+    <div class="card-body cfg-editor">
+      <input id="composeProject" type="text" placeholder="项目名（字母数字与 - _，如 myapp）" autocomplete="off" spellcheck="false">
+      <textarea id="composeContent" rows="8" spellcheck="false" placeholder="粘贴 compose 文件内容…"></textarea>
+      <input id="composeFile" type="text" placeholder="或填写主机上的 compose 文件绝对路径（与上方内容二选一）" autocomplete="off" spellcheck="false">
+      <input id="composeDir" type="text" placeholder="相对路径基准目录（可选，绝对路径）" autocomplete="off" spellcheck="false">
+      <div class="compose-actions">
+        <button type="button" class="btn sm primary" id="composeDeploy">部署</button>
+        <span class="hint">部署会拉取镜像并创建容器与网络；「下线」移除容器与网络，数据卷保留。</span>
+      </div>
+      <pre class="dlog" id="composeLog" hidden></pre>
+    </div>
+  </section>
+
   <div class="dlist" id="list">
     <div class="empty">加载中…</div>
   </div>

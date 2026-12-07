@@ -1,3 +1,6 @@
+// 认证相关测试：页面渲染、会话登录流程、Basic Auth 回退与 meta 接口暴露的开关。
+//
+// 本文件同时提供 server 包测试共用的桩件（stubSource / testConfig / newTestServer）。
 package server
 
 import (
@@ -16,14 +19,18 @@ import (
 
 type stubSource struct{}
 
-func (stubSource) Snapshot() model.Snapshot                 { return model.Snapshot{Ts: time.Now().Unix()} }
-func (stubSource) Procs(string, int) []model.Proc           { return nil }
-func (stubSource) Net() model.NetInfo                       { return model.NetInfo{} }
-func (stubSource) Services() model.ServiceList              { return model.ServiceList{} }
-func (stubSource) Alerts() model.AlertState                 { return model.AlertState{} }
-func (stubSource) History(int) model.Trend                  { return model.Trend{} }
-func (stubSource) Probes() model.ProbeList                  { return model.ProbeList{} }
+func (stubSource) Snapshot() model.Snapshot       { return model.Snapshot{Ts: time.Now().Unix()} }
+func (stubSource) Procs(string, int) []model.Proc { return nil }
+func (stubSource) Net() model.NetInfo             { return model.NetInfo{} }
+func (stubSource) Services() model.ServiceList    { return model.ServiceList{} }
+func (stubSource) Alerts() model.AlertState       { return model.AlertState{} }
+func (stubSource) History(int) model.Trend        { return model.Trend{} }
+func (stubSource) Probes() model.ProbeList        { return model.ProbeList{} }
+func (stubSource) Health() model.HealthReport {
+	return model.HealthReport{Ready: true, Checks: []model.HealthCheck{}}
+}
 func (stubSource) ProcDetail(int) (model.ProcDetail, error) { return model.ProcDetail{}, nil }
+func (stubSource) KillProc(int, model.KillAction) error     { return nil }
 func (stubSource) Ready() bool                              { return true }
 
 func testConfig(auth bool) *config.Config {
@@ -42,7 +49,7 @@ func testConfig(auth bool) *config.Config {
 
 func newTestServer(t *testing.T, cfg *config.Config) *httptest.Server {
 	t.Helper()
-	srv, err := New(cfg, stubSource{}, nil)
+	srv, err := New(cfg, stubSource{}, nil, nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -65,7 +72,7 @@ func TestPagesRenderWithLayout(t *testing.T) {
 	ts := newTestServer(t, testConfig(false))
 	cli := noRedirectClient()
 
-	for _, path := range []string{"/", "/trend", "/alerts", "/probes", "/network", "/logs", "/docker"} {
+	for _, path := range []string{"/", "/trend", "/alerts", "/probes", "/network", "/logs", "/docker", "/easytier"} {
 		resp, err := cli.Get(ts.URL + path)
 		if err != nil {
 			t.Fatalf("GET %s: %v", path, err)
@@ -115,18 +122,34 @@ func TestAuthFlow(t *testing.T) {
 		t.Fatalf("healthz = %d, want 200", resp.StatusCode)
 	}
 
-	// 缺少同源 Origin 的登录提交必须被拒绝。
+	// 跨站来源的登录提交必须被拒绝。
 	form := url.Values{"user": {"admin"}, "password": {"secret"}}
-	resp, err = cli.PostForm(ts.URL+"/login", form)
+	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/login", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "https://evil.example")
+	resp, err = cli.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("无 Origin 登录 = %d, want 403", resp.StatusCode)
+		t.Fatalf("跨站 Origin 登录 = %d, want 403", resp.StatusCode)
 	}
 
-	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/login", strings.NewReader(form.Encode()))
+	// 部分浏览器不发送 Origin/Referer，仅带 Sec-Fetch-Site: same-origin，也应放行。
+	req, _ = http.NewRequest(http.MethodPost, ts.URL+"/login", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	resp, err = cli.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/" {
+		t.Fatalf("Sec-Fetch-Site 同源登录 = %d %q, want 303 /", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	req, _ = http.NewRequest(http.MethodPost, ts.URL+"/login", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Origin", ts.URL)
 	resp, err = cli.Do(req)

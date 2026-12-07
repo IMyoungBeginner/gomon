@@ -1,3 +1,8 @@
+// HTTP 中间件：panic 恢复、安全响应头（含 CSP）、请求方法白名单、鉴权拦截
+// 与客户端 IP 解析。
+//
+// authGuard 按 IP 统计认证失败次数，滑动窗口内超限（默认 1 分钟 10 次）返回 429，
+// 用于抵御口令暴力破解。
 package server
 
 import (
@@ -95,10 +100,12 @@ func (s *Server) withMethod(next http.Handler) http.Handler {
 		switch r.Method {
 		case http.MethodGet, http.MethodHead:
 		case http.MethodPost:
-			// 登录/登出为表单提交，Docker 与应用的写操作为 API 调用，均在处理器内校验来源。
+			// 登录/登出为表单提交，Docker、EasyTier 与文件的写操作为 API 调用，均在处理器内校验来源。
 			if r.URL.Path != "/login" && r.URL.Path != "/logout" &&
 				!strings.HasPrefix(r.URL.Path, "/api/docker/") &&
-				!strings.HasPrefix(r.URL.Path, "/api/apps/") {
+				!strings.HasPrefix(r.URL.Path, "/api/easytier/") &&
+				!strings.HasPrefix(r.URL.Path, "/api/files/") &&
+				r.URL.Path != "/api/proc/kill" {
 				methodNotAllowed(w, "GET, HEAD")
 				return
 			}

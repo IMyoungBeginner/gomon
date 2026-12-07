@@ -1,3 +1,6 @@
+// realtime.js：WebSocket 连接的公共封装，供各页面共用。
+// 统一处理连接建立、指数退避重连（1s 起，上限 10s）与 JSON 消息解析，
+// 页面只需提供 onOpen / onMessage / onClose 回调。
 (function () {
   'use strict';
 

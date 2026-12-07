@@ -1,0 +1,62 @@
+{{/*
+  files.html：文件管理页内容片段。展示目录浏览、上传队列、新建目录、下载与删除，
+  访问范围限制在配置的文件管理根目录内，数据由 files.js 渲染。
+*/}}
+{{define "content"}}
+<main class="wrap files">
+  <div class="notice" id="notice" hidden></div>
+
+  <div class="toolbar">
+    <div class="tb-left">
+      <button class="btn sm" id="upBtn" disabled>↑ 上级</button>
+      <button class="btn sm" id="refreshBtn">刷新</button>
+    </div>
+    <div class="tb-right">
+      <button class="btn sm primary" id="uploadBtn" hidden>上传文件</button>
+      <button class="btn sm" id="uploadDirBtn" hidden>上传文件夹</button>
+      <button class="btn sm" id="mkdirBtn" hidden>新建目录</button>
+      <button class="btn sm" id="downloadBtn" hidden disabled>下载</button>
+      <button class="btn sm ghost" id="deleteBtn" hidden disabled>删除</button>
+    </div>
+    <input type="file" id="fileInput" multiple hidden>
+    <input type="file" id="dirInput" webkitdirectory multiple hidden>
+  </div>
+
+  <section class="card accent-blue pane" id="filePane">
+    <div class="pane-head">
+      <span class="pane-title">文件</span>
+      <span class="count" id="fileMeta">--</span>
+    </div>
+
+    <div class="crumbs" id="crumbs"></div>
+
+    <div class="pane-body">
+      <table class="ftable">
+        <thead>
+          <tr>
+            <th class="sel"><input type="checkbox" id="allBox" title="全选"></th>
+            <th>名称</th>
+            <th class="num">大小</th>
+            <th class="time">修改时间</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty" id="empty" hidden>目录为空</div>
+    </div>
+
+    <div class="pane-foot">
+      <span id="selInfo">未选择</span>
+      <span class="drop-hint" id="dropHint">松开以上传到当前目录</span>
+    </div>
+  </section>
+
+  <section class="card accent-blue queue-card" id="queueCard" hidden>
+    <div class="card-head">
+      <h2>传输队列</h2>
+      <button class="btn sm ghost" id="clearQueue">清除已完成</button>
+    </div>
+    <div class="queue" id="queue"></div>
+  </section>
+</main>
+{{end}}

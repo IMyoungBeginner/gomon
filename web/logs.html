@@ -1,11 +1,19 @@
+{{/*
+  logs.html：日志查看页内容片段。提供文件选择、关键字过滤、自动刷新与自动换行，
+  只能读取配置白名单中的日志文件，数据由 logs.js 渲染。
+*/}}
 {{define "content"}}
 <main class="wrap logs">
   <div class="toolbar">
-    <select id="fileSel" class="select"></select>
-    <input id="filter" type="search" placeholder="过滤关键字…" autocomplete="off" spellcheck="false">
-    <label class="check"><input id="follow" type="checkbox" checked> 自动刷新</label>
-    <label class="check"><input id="wrap" type="checkbox" checked> 自动换行</label>
-    <span class="count" id="logMeta">--</span>
+    <div class="tb-left">
+      <select id="fileSel" class="select"></select>
+      <input id="filter" type="search" placeholder="过滤关键字…" autocomplete="off" spellcheck="false">
+      <label class="check"><input id="follow" type="checkbox" checked> 自动刷新</label>
+      <label class="check"><input id="wrap" type="checkbox" checked> 自动换行</label>
+    </div>
+    <div class="tb-right">
+      <span class="count" id="logMeta">--</span>
+    </div>
   </div>
 
   <section class="card accent-teal">

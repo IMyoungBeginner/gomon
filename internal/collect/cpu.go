@@ -1,3 +1,8 @@
+// CPU 使用率采集：读取 /proc/stat 的 cpu 与 cpuN 行，按两次采样的累计时间差
+// 计算总使用率与逐核使用率。
+//
+// Linux 的 /proc/stat 只给出累计 jiffies，使用率必须靠「差值」得出，因此 cpuSampler
+// 保留上一次读数（prev / prevCores）；首轮采样没有基线，使用率返回 0。
 package collect
 
 import (

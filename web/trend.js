@@ -1,3 +1,5 @@
+// trend.js：趋势页逻辑。按 1/5/15/60 分钟区间读取历史采样点，
+// 用 Canvas 自绘 CPU/内存/负载/网络折线，并提供 CSV 导出链接。
 (function () {
   'use strict';
 

@@ -1,3 +1,7 @@
+// WebSocket 实时推送：手写 RFC 6455 握手与帧编解码（只用标准库），
+// 按订阅的频道推送 stat / procs / services / alerts / probes / logs / docker / net 数据。
+//
+// 服务端以采集器的广播通道（updateSource）为触发源，只读取原子快照，不参与采集。
 package server
 
 import (

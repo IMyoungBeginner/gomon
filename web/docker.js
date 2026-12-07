@@ -1,3 +1,6 @@
+// docker.js：Docker 容器页逻辑。渲染容器卡片与 Compose 项目分组，
+// 支持过滤、启停重启与日志查看，通过 WebSocket 接收容器状态变化。
+// 另提供 Compose 部署面板（提交 compose 内容部署项目）与项目下线操作。
 (function () {
   'use strict';
 
@@ -10,12 +13,17 @@
   var liveEl = $('live');
   var updatedEl = $('updated');
   var tpl = $('cardTpl');
+  var composeCard = $('composeCard');
+  var composeState = $('composeState');
+  var composeLog = $('composeLog');
 
   var cards = new Map();
   var groups = new Map();
   var items = [];
   var expanded = new Set();
   var composeWrite = false;
+  var composeUp = false;
+  var composeChecked = false;
   var timer = null;
   var noticeTimer = null;
   var realtime = null;
@@ -289,6 +297,13 @@
       actions.appendChild(b);
       buttons[pair[0]] = b;
     });
+    var downBtn = document.createElement('button');
+    downBtn.type = 'button';
+    downBtn.className = 'btn sm ghost';
+    downBtn.textContent = '下线';
+    downBtn.addEventListener('click', function () { projectDown(project, downBtn); });
+    actions.appendChild(downBtn);
+    buttons.down = downBtn;
     var host = document.createElement('div');
     host.className = 'dgroup-cards';
     head.appendChild(kind);
@@ -315,6 +330,23 @@
       setTimeout(refreshData, 800);
     }).catch(function (e) {
       showNotice('项目' + label + '失败：' + e.message, 'err');
+    }).then(function () {
+      setTimeout(function () { btn.disabled = false; }, 2500);
+    });
+  }
+
+  // projectDown 下线项目：停止并移除该项目下的容器与网络，数据卷保留。
+  function projectDown(project, btn) {
+    if (!window.confirm('下线项目 ' + project + '？将移除该项目下的全部容器与网络，数据卷保留。')) return;
+    btn.disabled = true;
+    fetchJSON('/api/docker/compose/down?project=' + encodeURIComponent(project), {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'gomon' }
+    }).then(function (d) {
+      showNotice('项目 ' + project + ' 已下线（移除 ' + (d.count || 0) + ' 个容器）', 'ok');
+      setTimeout(refreshData, 800);
+    }).catch(function (e) {
+      showNotice('项目下线失败：' + e.message, 'err');
     }).then(function () {
       setTimeout(function () { btn.disabled = false; }, 2500);
     });
@@ -373,6 +405,9 @@
         g.buttons.start.disabled = !composeWrite || running === list.length;
         g.buttons.stop.disabled = !composeWrite || running === 0;
         g.buttons.restart.disabled = !composeWrite || running === 0;
+        // 下线会删除容器与网络，属破坏性操作，需开启危险操作开关。
+        g.buttons.down.hidden = !composeUp;
+        g.buttons.down.disabled = !composeUp;
       } else {
         g.kind.hidden = true;
         g.name.textContent = '独立容器';
@@ -477,6 +512,8 @@
   filterEl.addEventListener('input', function () { render(); });
   onlyRunEl.addEventListener('change', function () { render(); });
   $('refresh').addEventListener('click', function () { refreshData(); });
+  $('composeToggle').addEventListener('click', toggleComposeCard);
+  $('composeDeploy').addEventListener('click', deployCompose);
 
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
@@ -491,10 +528,65 @@
 
   fetchJSON('/api/meta').then(function (d) {
     composeWrite = !!d.compose_write;
+    composeUp = !!d.compose_up;
+    $('composeToggle').hidden = !composeUp;
     render();
   }).catch(function () {
     /* 能力探测失败时保持只读，不展示项目操作 */
   });
+
+  // toggleComposeCard 展开或收起 Compose 部署面板。
+  function toggleComposeCard() {
+    var show = composeCard.hidden;
+    composeCard.hidden = !show;
+    if (show && !composeChecked) loadComposeStatus();
+  }
+
+  // loadComposeStatus 探测本机 docker compose 是否可用。
+  function loadComposeStatus() {
+    composeChecked = true;
+    fetchJSON('/api/docker/compose/status').then(function (d) {
+      composeState.textContent = d.available ? 'docker compose 可用' : '未检测到 docker compose';
+      composeState.className = 'stat' + (d.available ? '' : ' warn');
+      $('composeDeploy').disabled = !d.available;
+    }).catch(function (e) {
+      composeState.textContent = '检测失败：' + e.message;
+      composeState.className = 'stat warn';
+    });
+  }
+
+  // deployCompose 提交 compose 内容或主机文件路径并部署项目。
+  function deployCompose() {
+    var project = $('composeProject').value.trim();
+    if (!project) {
+      showNotice('请填写项目名', 'err');
+      return;
+    }
+    var body = {
+      project: project,
+      content: $('composeContent').value,
+      file: $('composeFile').value.trim(),
+      dir: $('composeDir').value.trim()
+    };
+    var btn = $('composeDeploy');
+    btn.disabled = true;
+    composeLog.hidden = false;
+    composeLog.textContent = '部署中，请稍候…';
+    fetchJSON('/api/docker/compose/deploy', {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'gomon', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (d) {
+      composeLog.textContent = d.output || '部署完成';
+      showNotice('项目 ' + project + ' 部署完成', 'ok');
+      setTimeout(refreshData, 800);
+    }).catch(function (e) {
+      composeLog.textContent = '部署失败：' + e.message;
+      showNotice('项目 ' + project + ' 部署失败：' + e.message, 'err');
+    }).then(function () {
+      btn.disabled = false;
+    });
+  }
 
   startRealtime();
 })();

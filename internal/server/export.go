@@ -1,3 +1,5 @@
+// 导出接口层：/api/metrics 输出 Prometheus 文本格式的指标，
+// /api/export 按类型（进程、趋势等）导出 CSV 供表格工具使用。
 package server
 
 import (

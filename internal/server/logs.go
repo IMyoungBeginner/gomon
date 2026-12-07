@@ -1,3 +1,7 @@
+// 日志查看接口层：按增量偏移读取日志内容并返回给前端。
+//
+// 安全约束：只能读取 config.Logs.Files 白名单中列出的文件（logFileByName），
+// 避免变成任意文件读取入口；单次返回字节数有上限。
 package server
 
 import (

@@ -1,3 +1,5 @@
+// app.js：概览页逻辑。拉取并渲染健康评分、CPU/内存/负载/网络曲线、磁盘与服务列表、
+// 进程表格（含排序、过滤与详情弹窗），优先用 WebSocket 实时更新，断线时回退轮询。
 (function () {
   'use strict';
 
@@ -13,6 +15,9 @@
   var procItems = [];
   var realtime = null;
   var wsActive = false;
+  var canKillProc = false;
+  var procModalOpen = false;
+  var toastTimer = null;
   var lastNetMax = 1024;
   var lastLoadMax = 1;
 
@@ -320,6 +325,97 @@
     renderDisks(d.disks || []);
   }
 
+  function renderHealth(d) {
+    var card = $('healthCard');
+    if (!card) return;
+    var ring = $('healthRing');
+    var gradeEl = $('healthGrade');
+    var list = $('healthList');
+    var scoreEl = $('healthScore');
+    var countEl = $('healthIssueCount');
+    list.textContent = '';
+
+    if (!d || !d.ready) {
+      card.classList.remove('lv-notice', 'lv-risk', 'lv-critical');
+      gradeEl.textContent = '评估中…';
+      gradeEl.className = 'health-grade';
+      scoreEl.textContent = '--';
+      countEl.textContent = '';
+      ring.style.setProperty('--p', '0');
+      return;
+    }
+
+    var score = Math.max(0, Math.min(100, Number(d.score) || 0));
+    var grade = d.grade || 'healthy';
+    card.classList.remove('lv-notice', 'lv-risk', 'lv-critical');
+    if (grade === 'notice' || grade === 'risk' || grade === 'critical') {
+      card.classList.add('lv-' + grade);
+    }
+    scoreEl.textContent = score;
+    gradeEl.textContent = d.grade_text || '评估中';
+    gradeEl.className = 'health-grade' + (grade === 'healthy' ? '' : ' lv-' + grade);
+    ring.style.setProperty('--p', String(score));
+
+    var issues = (d.checks || []).filter(function (c) {
+      return c.level === 'crit' || c.level === 'warn';
+    });
+    countEl.textContent = issues.length ? issues.length + ' 项待处理' : '全部正常';
+    if (!issues.length) {
+      var ok = document.createElement('li');
+      ok.className = 'health-item ok';
+      var okDot = document.createElement('i');
+      var okBody = document.createElement('b');
+      okBody.textContent = '未发现明显异常';
+      ok.appendChild(okDot);
+      ok.appendChild(okBody);
+      list.appendChild(ok);
+      return;
+    }
+
+    issues.slice(0, 4).forEach(function (c) {
+      var li = document.createElement('li');
+      li.className = 'health-item ' + c.level;
+      var dot = document.createElement('i');
+      var body = document.createElement('div');
+      var title = document.createElement('b');
+      title.textContent = c.title + (c.value ? ' ' + c.value : '');
+      body.appendChild(title);
+      if (c.detail) {
+        var detail = document.createElement('span');
+        detail.textContent = c.detail;
+        body.appendChild(detail);
+      }
+      if (c.advice) {
+        var advice = document.createElement('em');
+        advice.textContent = '建议：' + c.advice;
+        body.appendChild(advice);
+      }
+      li.appendChild(dot);
+      li.appendChild(body);
+      list.appendChild(li);
+    });
+    if (issues.length > 4) {
+      var more = document.createElement('li');
+      more.className = 'health-item ok';
+      more.textContent = '另有 ' + (issues.length - 4) + ' 项异常，执行 gomon --diagnose 查看完整报告';
+      list.appendChild(more);
+    }
+  }
+
+  function loadHealth() {
+    fetch('/api/health', { cache: 'no-store' }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (body) {
+        if (!res.ok && res.status !== 503) throw new Error('HTTP ' + res.status);
+        return body;
+      });
+    }).then(renderHealth).catch(function () {
+      var card = $('healthCard');
+      if (card) card.classList.remove('lv-notice', 'lv-risk', 'lv-critical');
+      $('healthGrade').textContent = '评估不可用';
+      $('healthScore').textContent = '--';
+    });
+  }
+
   function renderServices(list) {
     var card = $('svcCard');
     var box = $('svcList');
@@ -379,14 +475,14 @@
     var q = $('filter').value.trim().toLowerCase();
     var items = procItems.filter(function (p) {
       if (!q) return true;
-      return (p.name + ' ' + p.user + ' ' + p.cmd).toLowerCase().indexOf(q) >= 0;
+      return (p.name + ' ' + p.user + ' ' + p.cmd + ' ' + (p.wait_chan || '') + ' ' + (p.stuck_reason || '')).toLowerCase().indexOf(q) >= 0;
     });
 
     body.textContent = '';
     if (!items.length) {
       var tr = document.createElement('tr');
       var td = document.createElement('td');
-      td.colSpan = 8;
+      td.colSpan = 10;
       td.className = 'empty';
       td.textContent = procItems.length ? '没有匹配的进程' : '暂无数据';
       tr.appendChild(td);
@@ -397,6 +493,8 @@
     var frag = document.createDocumentFragment();
     items.forEach(function (p) {
       var tr = document.createElement('tr');
+      if (p.stuck) tr.classList.add('stuck');
+
       var cells = [
         String(p.pid),
         p.user,
@@ -414,8 +512,46 @@
         else if (i >= 3 && i <= 6) td.className = 'num';
         if (i === 3 && Number(p.cpu) >= 50) td.classList.add('crit');
         if (i === 4 && Number(p.mem) >= 20) td.classList.add('crit');
+        if (i === 7 && p.state === 'D') td.classList.add('warn');
         tr.appendChild(td);
       });
+
+      // 等待点：显示内核等待符号，D 状态时提示已持续时长。
+      var wc = document.createElement('td');
+      wc.className = 'wait-chan';
+      if (p.stuck) {
+        wc.classList.add('stuck');
+        wc.textContent = p.wait_chan || '未知';
+        wc.title = p.stuck_reason || '疑似卡死';
+      } else if (p.wait_chan) {
+        wc.textContent = p.wait_chan;
+        if (p.state === 'D') wc.title = '已持续 ' + fmtDur(p.state_seconds || 0);
+      } else {
+        wc.textContent = '--';
+      }
+      tr.appendChild(wc);
+
+      // 操作列：卡死进程优先提示，其余按开关状态提供终止按钮。
+      var act = document.createElement('td');
+      act.className = 'act';
+      if (p.stuck) {
+        var tip = document.createElement('span');
+        tip.className = 'stuck-tip';
+        tip.textContent = '疑似卡死';
+        tip.title = p.stuck_reason || '疑似卡死';
+        act.appendChild(tip);
+      }
+      if (canKillProc) {
+        var kill = document.createElement('button');
+        kill.type = 'button';
+        kill.className = 'btn sm danger';
+        kill.textContent = '终止';
+        kill.setAttribute('data-kill', String(p.pid));
+        kill.setAttribute('data-name', p.name || String(p.pid));
+        act.appendChild(kill);
+      }
+      tr.appendChild(act);
+
       tr.title = p.cmd;
       tr.setAttribute('data-pid', String(p.pid));
       frag.appendChild(tr);
@@ -423,15 +559,61 @@
     body.appendChild(frag);
   }
 
+  // killProc 调用终止接口，失败时在提示条中说明原因。
+  function killProc(pid, name, action) {
+    var body = new URLSearchParams();
+    body.set('pid', String(pid));
+    body.set('action', action);
+    return fetch('/api/proc/kill', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-Requested-With': 'gomon',
+        Accept: 'application/json'
+      },
+      body: body.toString()
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        return data;
+      });
+    }).then(function () {
+      toast((action === 'kill' ? '已强制终止' : '已发送终止信号') + '：' + name);
+      loadProcs();
+      if (procModalOpen) openProcDetail(pid);
+    }).catch(function (err) {
+      toast('终止失败：' + (err && err.message ? err.message : '未知错误'));
+    });
+  }
+
+  function toast(msg) {
+    var el = $('toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'toast';
+      el.className = 'toast';
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      el.classList.remove('show');
+    }, 4000);
+  }
+
   function closeProcDetail() {
     var modal = $('procModal');
     if (modal) modal.hidden = true;
+    procModalOpen = false;
   }
 
   function openProcDetail(pid) {
     var modal = $('procModal');
     var body = $('pdBody');
     if (!modal || !body) return;
+    procModalOpen = true;
 
     body.textContent = '';
     var loading = document.createElement('div');
@@ -446,6 +628,10 @@
         ['父进程', d.ppid],
         ['用户', d.user],
         ['状态', d.state],
+        ['等待点', d.wait_chan || '--'],
+        ['状态持续', d.state_seconds ? fmtDur(d.state_seconds) : '--'],
+        ['卡死判定', d.stuck ? (d.stuck_reason || '疑似卡死') : '正常'],
+        ['等待锁持有者', d.blocked_by && d.blocked_by.length ? d.blocked_by.join(', ') : '--'],
         ['CPU', Number(d.cpu).toFixed(1) + '%'],
         ['内存', Number(d.mem).toFixed(1) + '%'],
         ['物理内存', fmtBytes(d.rss)],
@@ -513,6 +699,7 @@
       if (wsActive) return;
       if (d.interval) intervalMs = Math.max(2, Number(d.interval)) * 1000;
       renderStat(d);
+      loadHealth();
       setLive(true);
     }).catch(function () {
       if (!wsActive) setLive(false);
@@ -560,6 +747,7 @@
     if (msg.type === 'stat') {
       if (msg.data.interval) intervalMs = Math.max(2, Number(msg.data.interval)) * 1000;
       renderStat(msg.data);
+      loadHealth();
       setLive(true);
     } else if (msg.type === 'procs') {
       procItems = msg.data.items || [];
@@ -620,6 +808,16 @@
   var procBody = $('procBody');
   if (procBody) {
     procBody.addEventListener('click', function (e) {
+      // 终止按钮优先处理，避免同时触发详情打开。
+      var killBtn = e.target.closest('button[data-kill]');
+      if (killBtn) {
+        e.stopPropagation();
+        var pid = killBtn.getAttribute('data-kill');
+        var name = killBtn.getAttribute('data-name') || pid;
+        if (!window.confirm('确定要终止进程 ' + name + '（PID ' + pid + '）吗？')) return;
+        killProc(pid, name, 'term');
+        return;
+      }
       var tr = e.target.closest('tr[data-pid]');
       if (tr) openProcDetail(tr.getAttribute('data-pid'));
     });
@@ -657,5 +855,13 @@
     resizeTimer = setTimeout(redraw, 120);
   });
 
+  loadHealth();
+  // 读取服务端能力位：未开启进程终止开关时不显示终止按钮。
+  fetchJSON('/api/meta').then(function (d) {
+    canKillProc = !!d.proc_kill;
+    renderProcs();
+  }).catch(function () {
+    canKillProc = false;
+  });
   startRealtime();
 })();

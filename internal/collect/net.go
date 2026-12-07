@@ -1,3 +1,7 @@
+// 网卡吞吐采集：读取 /proc/net/dev，按两次采样的时间差计算各网卡的收发速率。
+//
+// 同时维护每张网卡的历史峰值（peaks），并在快照中附带公网 IP 与 NAT 状态。
+// config 中被排除的网卡不计入聚合速率，但仍保留在明细里并标记 Excluded。
 package collect
 
 import (

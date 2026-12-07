@@ -6,6 +6,9 @@
 [Unit]
 Description=gomon - lightweight Linux server monitor
 Documentation=https://localhost/
+# 若本机装有 EasyTier 且启用了 --easytier-expose，取消下面一行的注释，
+# 可确保 gomon 在 easytier-core 之后启动（虚拟 IP 此时才存在）。
+# After=network-online.target easytier@default.service
 After=network-online.target
 Wants=network-online.target
 
@@ -33,10 +36,16 @@ RestrictSUIDSGID=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 SystemCallArchitectures=native
 
-# 资源上限：实测常驻约 15MB / 空闲 <0.5% CPU，此处留足余量
-MemoryMax=64M
-CPUQuota=20%
-TasksMax=32
+# 资源上限：常驻约 15MB。EasyTier 面板会并发拉取多个 CLI 子命令，
+# fork 时的写时复制内存会短暂翻倍，64M 会触发 cgroup 内存上限导致 CLI 被杀，
+# 因此这里留出足量余量。
+#
+# CPUQuota 不要设得太低：组网采集每轮要 fork 5 次 easytier-cli，
+# 20% 的配额下 cgroup 会长期处于限流状态，单次调用被拉长到 2 秒左右，
+# 采集周期与接口超时都会被拖垮，这里给到 50%。
+MemoryMax=256M
+CPUQuota=50%
+TasksMax=64
 
 [Install]
 WantedBy=multi-user.target

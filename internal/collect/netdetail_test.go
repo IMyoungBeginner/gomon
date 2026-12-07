@@ -1,3 +1,5 @@
+// 网络明细解析测试：覆盖 IPv4/IPv6 路由、resolv.conf、ARP 表、socket 统计的解析，
+// 以及公网 IP 判定逻辑。
 package collect
 
 import (

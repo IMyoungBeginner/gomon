@@ -1,10 +1,11 @@
 // Package docker 通过 Docker Engine API（unix socket）只读查询并控制本机容器，
 // 仅依赖标准库，不引入 Docker SDK。
+//
+// 客户端负责 HTTP over unix socket 的底层细节：首次请求经 /version 协商 API 版本前缀，
+// 响应体有大小上限（bodyLimit）。
 package docker
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -30,10 +31,8 @@ func (e *APIError) Error() string {
 }
 
 // Client 是直连 unix socket 的 Docker API 客户端，首次使用时协商接口版本。
-// hc 用于普通请求（带整体超时），shc 用于拉取镜像等长耗时流式请求（仅受 ctx 控制）。
 type Client struct {
-	hc  *http.Client
-	shc *http.Client
+	hc *http.Client
 
 	mu    sync.Mutex
 	ver   string
@@ -52,8 +51,7 @@ func NewClient(socket string) *Client {
 		DisableCompression: true,
 	}
 	return &Client{
-		hc:  &http.Client{Transport: tr, Timeout: 30 * time.Second},
-		shc: &http.Client{Transport: tr},
+		hc: &http.Client{Transport: tr, Timeout: 30 * time.Second},
 	}
 }
 
@@ -130,57 +128,6 @@ func (c *Client) do(ctx context.Context, method, path string) ([]byte, error) {
 		return nil, fmt.Errorf("连接 Docker 失败: %w", err)
 	}
 	return readResponse(resp)
-}
-
-// doJSON 以 JSON 请求体发起请求，用于创建容器等需要 body 的接口。
-func (c *Client) doJSON(ctx context.Context, method, path string, payload any) ([]byte, error) {
-	b, err := json.Marshal(payload)
-	if err != nil {
-		return nil, err
-	}
-	url := "http://docker" + c.apiPrefix() + path
-	req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(b))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.hc.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("连接 Docker 失败: %w", err)
-	}
-	return readResponse(resp)
-}
-
-// stream 发起请求并按行读取响应体，适用于拉取镜像的进度流。
-// 覆盖 Client 的整体超时限制，仅受 ctx 控制。
-func (c *Client) stream(ctx context.Context, method, path string, onLine func([]byte)) error {
-	url := "http://docker" + c.apiPrefix() + path
-	req, err := http.NewRequestWithContext(ctx, method, url, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := c.shc.Do(req)
-	if err != nil {
-		return fmt.Errorf("连接 Docker 失败: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-		return &APIError{Status: resp.StatusCode, Message: errorMessage(body)}
-	}
-
-	sc := bufio.NewScanner(resp.Body)
-	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
-	for sc.Scan() {
-		if onLine != nil {
-			onLine(sc.Bytes())
-		}
-	}
-	if err := sc.Err(); err != nil {
-		return fmt.Errorf("读取 Docker 响应失败: %w", err)
-	}
-	return nil
 }
 
 // readResponse 读取响应体，非 2xx 时转为 APIError。

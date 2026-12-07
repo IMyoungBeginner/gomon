@@ -1,3 +1,5 @@
+// probes.js：拨测监控页逻辑。渲染各拨测目标的可用性、延迟与证书剩余天数，
+// 通过 WebSocket 实时更新并支持手动触发检测。
 (function () {
   'use strict';
 

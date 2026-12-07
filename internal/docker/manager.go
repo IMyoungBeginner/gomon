@@ -1,7 +1,11 @@
+// Docker 业务管理层：把 Engine API 的原始响应整理成面板需要的结构，
+// 并实现容器与 Compose 项目的启停、日志、CPU/内存统计、拉取镜像与创建容器。
+//
+// 日志使用 Docker 的 8 字节多路复用帧格式解码，解析失败时回退为原始文本；
+// 创建容器所需的端口、环境变量与数据卷映射等参数结构也定义在本文件。
 package docker
 
 import (
-	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -9,7 +13,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,17 +28,16 @@ var ErrProjectEmpty = errors.New("项目下没有容器")
 // Container 是精简后的容器信息，作为前端 JSON 契约。
 // Project/Service 来自 Docker Compose 标签，非 Compose 容器为空。
 type Container struct {
-	ID      string            `json:"id"`
-	Name    string            `json:"name"`
-	Image   string            `json:"image"`
-	Command string            `json:"command"`
-	State   string            `json:"state"`
-	Status  string            `json:"status"`
-	Created int64             `json:"created"`
-	Project string            `json:"project"`
-	Service string            `json:"service"`
-	Labels  map[string]string `json:"labels,omitempty"`
-	Ports   []Port            `json:"ports"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Image   string `json:"image"`
+	Command string `json:"command"`
+	State   string `json:"state"`
+	Status  string `json:"status"`
+	Created int64  `json:"created"`
+	Project string `json:"project"`
+	Service string `json:"service"`
+	Ports   []Port `json:"ports"`
 }
 
 // Port 描述一个端口映射；PublicPort 为 0 表示仅声明未发布。
@@ -60,11 +62,14 @@ type Stats struct {
 // Manager 封装容器列表、启停、日志与统计能力。
 type Manager struct {
 	cli *Client
+	// socket 为 Docker socket 路径，调用 docker compose CLI 时通过 DOCKER_HOST 复用，
+	// 保证 CLI 与面板操作的是同一个守护进程。
+	socket string
 }
 
 // NewManager 创建指向指定 socket 的管理器。
 func NewManager(socket string) *Manager {
-	return &Manager{cli: NewClient(socket)}
+	return &Manager{cli: NewClient(socket), socket: socket}
 }
 
 // List 返回全部容器（含已停止）。
@@ -109,7 +114,6 @@ func (m *Manager) List(ctx context.Context) ([]Container, error) {
 			Created: c.Created,
 			Project: c.Labels["com.docker.compose.project"],
 			Service: c.Labels["com.docker.compose.service"],
-			Labels:  c.Labels,
 			Ports:   make([]Port, 0, len(c.Ports)),
 		}
 		for _, p := range c.Ports {
@@ -378,212 +382,4 @@ func cpuPercent(cur, pre cpuStats) (float64, bool) {
 		cpus = 1
 	}
 	return cpuDelta / sysDelta * float64(cpus) * 100, true
-}
-
-// containerNamePattern 与 Docker 容器名规则一致，禁止路径分隔符等字符。
-var containerNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
-
-// PortBinding 描述宿主机到容器的端口映射；HostIP 为空表示监听全部地址。
-type PortBinding struct {
-	HostIP        string
-	HostPort      int
-	ContainerPort int
-	Proto         string
-}
-
-// CreateSpec 描述创建容器的参数，仅由服务端按内置目录构造。
-type CreateSpec struct {
-	Name    string
-	Image   string
-	Env     []string
-	Labels  map[string]string
-	Binds   []string
-	Ports   []PortBinding
-	Restart string
-	// CapAdd 申请额外的 Linux capabilities（如 NET_ADMIN），仅目录内固定使用。
-	CapAdd []string
-	// Devices 需要映射进容器的宿主机设备路径（如 /dev/net/tun）。
-	Devices []string
-}
-
-type hostPort struct {
-	HostIP   string `json:"HostIp,omitempty"`
-	HostPort string `json:"HostPort"`
-}
-
-type deviceMapping struct {
-	PathOnHost        string `json:"PathOnHost"`
-	PathInContainer   string `json:"PathInContainer"`
-	CgroupPermissions string `json:"CgroupPermissions"`
-}
-
-type createHostConfig struct {
-	Binds         []string              `json:"Binds,omitempty"`
-	PortBindings  map[string][]hostPort `json:"PortBindings,omitempty"`
-	CapAdd        []string              `json:"CapAdd,omitempty"`
-	Devices       []deviceMapping       `json:"Devices,omitempty"`
-	RestartPolicy struct {
-		Name string `json:"Name"`
-	} `json:"RestartPolicy"`
-}
-
-type createBody struct {
-	Image        string              `json:"Image"`
-	Env          []string            `json:"Env,omitempty"`
-	Labels       map[string]string   `json:"Labels,omitempty"`
-	ExposedPorts map[string]struct{} `json:"ExposedPorts,omitempty"`
-	HostConfig   createHostConfig    `json:"HostConfig"`
-}
-
-// CreateContainer 创建容器并返回容器 ID；同名容器已存在时返回 409。
-func (m *Manager) CreateContainer(ctx context.Context, spec CreateSpec) (string, error) {
-	if !containerNamePattern.MatchString(spec.Name) {
-		return "", fmt.Errorf("无效的容器名: %q", spec.Name)
-	}
-	if spec.Image == "" {
-		return "", errors.New("镜像不能为空")
-	}
-	body := createBody{
-		Image:  spec.Image,
-		Env:    spec.Env,
-		Labels: spec.Labels,
-	}
-	body.HostConfig.Binds = spec.Binds
-	body.HostConfig.RestartPolicy.Name = spec.Restart
-	body.HostConfig.CapAdd = spec.CapAdd
-	for _, dev := range spec.Devices {
-		dev = strings.TrimSpace(dev)
-		if !strings.HasPrefix(dev, "/dev/") || strings.Contains(dev, "..") {
-			return "", fmt.Errorf("无效的设备路径: %q", dev)
-		}
-		body.HostConfig.Devices = append(body.HostConfig.Devices, deviceMapping{
-			PathOnHost:        dev,
-			PathInContainer:   dev,
-			CgroupPermissions: "rwm",
-		})
-	}
-	for _, p := range spec.Ports {
-		proto := p.Proto
-		if proto == "" {
-			proto = "tcp"
-		}
-		key := strconv.Itoa(p.ContainerPort) + "/" + proto
-		if body.ExposedPorts == nil {
-			body.ExposedPorts = map[string]struct{}{}
-		}
-		body.ExposedPorts[key] = struct{}{}
-		if body.HostConfig.PortBindings == nil {
-			body.HostConfig.PortBindings = map[string][]hostPort{}
-		}
-		body.HostConfig.PortBindings[key] = append(body.HostConfig.PortBindings[key], hostPort{
-			HostIP:   p.HostIP,
-			HostPort: strconv.Itoa(p.HostPort),
-		})
-	}
-
-	raw, err := m.cli.doJSON(ctx, http.MethodPost, "/containers/create?name="+url.QueryEscape(spec.Name), body)
-	if err != nil {
-		return "", err
-	}
-	var out struct {
-		ID string `json:"Id"`
-	}
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return "", fmt.Errorf("解析创建结果失败: %w", err)
-	}
-	if out.ID == "" {
-		return "", errors.New("Docker 未返回容器 ID")
-	}
-	return out.ID, nil
-}
-
-// RemoveContainer 强制删除容器，数据卷默认保留；容器不存在时视为成功。
-func (m *Manager) RemoveContainer(ctx context.Context, name string) error {
-	if !containerNamePattern.MatchString(name) {
-		return fmt.Errorf("无效的容器名: %q", name)
-	}
-	q := url.Values{}
-	q.Set("force", "1")
-	q.Set("v", "0")
-	_, err := m.cli.do(ctx, http.MethodDelete, "/containers/"+url.PathEscape(name)+"?"+q.Encode())
-	if err != nil {
-		var ae *APIError
-		if errors.As(err, &ae) && ae.Status == http.StatusNotFound {
-			return nil
-		}
-	}
-	return err
-}
-
-// pullLine 是镜像拉取进度流中的一行 JSON。
-type pullLine struct {
-	Status   string `json:"status"`
-	Progress string `json:"progress"`
-	ID       string `json:"id"`
-	Error    string `json:"error"`
-}
-
-// pullMessage 解析一行拉取进度；返回可读文本与流内错误消息。
-func pullMessage(line []byte) (string, string) {
-	if len(bytes.TrimSpace(line)) == 0 {
-		return "", ""
-	}
-	var p pullLine
-	if json.Unmarshal(line, &p) != nil {
-		return "", ""
-	}
-	msg := strings.TrimSpace(p.Status)
-	if p.Progress != "" {
-		msg += " " + p.Progress
-	}
-	if p.ID != "" && msg != "" {
-		msg = p.ID + " " + msg
-	}
-	return msg, p.Error
-}
-
-// PullImage 拉取镜像，progress 会收到逐行进度文本；流内错误转为返回值。
-func (m *Manager) PullImage(ctx context.Context, ref string, progress func(string)) error {
-	repo, tag, err := splitImageRef(ref)
-	if err != nil {
-		return err
-	}
-	q := url.Values{}
-	q.Set("fromImage", repo)
-	q.Set("tag", tag)
-
-	var streamErr string
-	err = m.cli.stream(ctx, http.MethodPost, "/images/create?"+q.Encode(), func(line []byte) {
-		msg, e := pullMessage(line)
-		if e != "" {
-			streamErr = e
-			return
-		}
-		if msg != "" && progress != nil {
-			progress(msg)
-		}
-	})
-	if err != nil {
-		return err
-	}
-	if streamErr != "" {
-		return errors.New(streamErr)
-	}
-	return nil
-}
-
-// splitImageRef 拆分 仓库:标签，仓库可含 registry 与端口；不支持 digest。
-func splitImageRef(ref string) (string, string, error) {
-	ref = strings.TrimSpace(ref)
-	if ref == "" || strings.ContainsAny(ref, " \t\n@") {
-		return "", "", fmt.Errorf("无效的镜像引用: %q", ref)
-	}
-	repo, tag := ref, "latest"
-	if i := strings.LastIndexByte(ref, ':'); i > strings.LastIndexByte(ref, '/') {
-		repo, tag = ref[:i], ref[i+1:]
-	}
-	if repo == "" || tag == "" {
-		return "", "", fmt.Errorf("无效的镜像引用: %q", ref)
-	}
-	return repo, tag, nil
 }

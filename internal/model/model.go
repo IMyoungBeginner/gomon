@@ -1,4 +1,7 @@
 // Package model 定义采集数据与 API JSON 契约，是前后端唯一的数据结构来源。
+//
+// 本包不依赖任何其他内部包，是分层架构的最底层：collect / health / alert / probe / server
+// 都只通过这里的类型互相传递数据。所有结构体的 JSON tag 即前端契约，改动需同步 web/ 前端。
 package model
 
 // Host 主机静态信息，启动时采集一次。
@@ -144,7 +147,26 @@ type Proc struct {
 	Threads int     `json:"threads"`
 	State   string  `json:"state"`
 	Cmd     string  `json:"cmd"`
+
+	// WaitChan 是内核等待点（/proc/<pid>/wchan），如 futex_wait、mutex_lock；为空表示正在运行或无权限。
+	WaitChan string `json:"wait_chan,omitempty"`
+	// StateSec 是当前状态已持续的秒数，用于识别长期卡在 D 状态的进程。
+	StateSec int64 `json:"state_seconds,omitempty"`
+	// Stuck 为真表示该进程疑似卡死或死锁。
+	Stuck bool `json:"stuck,omitempty"`
+	// StuckReason 说明判定卡死的依据。
+	StuckReason string `json:"stuck_reason,omitempty"`
 }
+
+// KillAction 表示终止进程的方式。
+type KillAction string
+
+const (
+	// KillTerm 发送 SIGTERM，请求进程优雅退出。
+	KillTerm KillAction = "term"
+	// KillKill 发送 SIGKILL，强制终止进程。
+	KillKill KillAction = "kill"
+)
 
 // ProcList 进程接口响应。
 type ProcList struct {
@@ -200,6 +222,7 @@ type LogChunk struct {
 }
 
 // ProcDetail 单个进程的只读详情，字段取不到时为空或 0。
+// ProcDetail 汇总 /proc/<pid> 下的只读信息。权限不足的字段留空，不影响其余部分。
 type ProcDetail struct {
 	PID        int     `json:"pid"`
 	PPID       int     `json:"ppid"`
@@ -221,6 +244,17 @@ type ProcDetail struct {
 	Cwd        string  `json:"cwd"`
 	Cmd        string  `json:"cmd"`
 	Cgroup     string  `json:"cgroup"`
+
+	// WaitChan 是内核等待点，用于定位卡死/死锁进程。
+	WaitChan string `json:"wait_chan,omitempty"`
+	// StateSec 是当前状态已持续的秒数。
+	StateSec int64 `json:"state_seconds,omitempty"`
+	// Stuck 为真表示该进程疑似卡死或死锁。
+	Stuck bool `json:"stuck,omitempty"`
+	// StuckReason 说明判定卡死的依据。
+	StuckReason string `json:"stuck_reason,omitempty"`
+	// BlockedBy 列出该进程正在等待的文件锁持有者（PID），来自 /proc/locks。
+	BlockedBy []int `json:"blocked_by,omitempty"`
 }
 
 // ProbeResult 单个拨测目标的最近一次结果。
@@ -349,4 +383,26 @@ type Conntrack struct {
 	Count     uint64  `json:"count"`
 	Max       uint64  `json:"max"`
 	Pct       float64 `json:"pct"`
+}
+
+// HealthCheck 一条健康检查结果，Level 为 info/warn/crit。
+type HealthCheck struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Level  string `json:"level"`
+	Value  string `json:"value,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	Advice string `json:"advice,omitempty"`
+}
+
+// HealthReport 一次系统健康评估结果。
+// Checks 包含正常项与异常项，Issues 只统计 warn/crit。
+type HealthReport struct {
+	Ts        int64         `json:"ts"`
+	Ready     bool          `json:"ready"`
+	Score     int           `json:"score"`
+	Grade     string        `json:"grade"`      // healthy/notice/risk/critical/unknown
+	GradeText string        `json:"grade_text"` // 健康/注意/风险/严重/评估中
+	Issues    int           `json:"issues"`
+	Checks    []HealthCheck `json:"checks"`
 }

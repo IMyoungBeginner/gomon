@@ -1,9 +1,14 @@
+// 认证与登录：会话 Cookie + Basic Auth 双模式。
+//
+// 会话令牌由加密随机数生成，只保存在本机内存中（进程重启即失效）；
+// sameOrigin 校验请求来源同源，用于登录表单等无自定义头的提交场景。
 package server
 
 import (
 	"bytes"
 	"crypto/rand"
 	"encoding/base64"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -161,6 +166,9 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !sameOrigin(r) {
+		log.Printf("登录同源校验失败: host=%q origin=%q referer=%q sec-fetch-site=%q x-forwarded-host=%q",
+			r.Host, r.Header.Get("Origin"), r.Header.Get("Referer"),
+			r.Header.Get("Sec-Fetch-Site"), r.Header.Get("X-Forwarded-Host"))
 		s.renderLogin(w, http.StatusForbidden, "/", "拒绝跨站请求")
 		return
 	}
@@ -231,19 +239,38 @@ func (s *Server) renderLogin(w http.ResponseWriter, code int, next, msg string) 
 }
 
 // sameOrigin 用于无法携带自定义请求头的表单提交（登录/登出）。
+// 优先用浏览器强制写入、脚本无法伪造的 Sec-Fetch-Site；
+// 旧浏览器回退到 Origin/Referer，并兼容反向代理改写的 X-Forwarded-Host。
 func sameOrigin(r *http.Request) bool {
+	switch strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site"))) {
+	case "same-origin", "none":
+		return true
+	case "same-site", "cross-site":
+		return false
+	}
 	origin := r.Header.Get("Origin")
 	if origin == "" {
 		origin = r.Header.Get("Referer")
 	}
-	if origin == "" {
-		return false
+	// Origin: null 表示不透明来源（沙箱页面、内嵌 WebView、隐私插件等），
+	// 与没有来源信息等价，交由密码校验，不按跨站处理。
+	if origin == "" || strings.EqualFold(origin, "null") {
+		return true
 	}
 	u, err := url.Parse(origin)
 	if err != nil || u.Host == "" {
 		return false
 	}
-	return strings.EqualFold(u.Host, r.Host)
+	if strings.EqualFold(u.Host, r.Host) {
+		return true
+	}
+	if fwd := r.Header.Get("X-Forwarded-Host"); fwd != "" {
+		h := strings.TrimSpace(strings.Split(fwd, ",")[0])
+		if h != "" && strings.EqualFold(u.Host, h) {
+			return true
+		}
+	}
+	return false
 }
 
 // sanitizeNext 只允许站内相对路径，避免开放重定向。

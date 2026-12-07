@@ -1,3 +1,7 @@
+// 页面与只读 API 处理函数：各页面的模板渲染、静态资源输出，
+// 以及快照、进程、网络、健康、告警等只读接口。
+//
+// 统一约定：所有响应经 writeJSON 输出；错误信息不回显内部路径或敏感内容。
 package server
 
 import (
@@ -31,12 +35,12 @@ func (s *Server) handleDockerPage(w http.ResponseWriter, r *http.Request) {
 	s.renderPage(w, "docker")
 }
 
-func (s *Server) handleAppsPage(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/apps" {
+func (s *Server) handleEasyTierPage(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/easytier" {
 		http.NotFound(w, r)
 		return
 	}
-	s.renderPage(w, "apps")
+	s.renderPage(w, "easytier")
 }
 
 func (s *Server) handleNetworkPage(w http.ResponseWriter, r *http.Request) {
@@ -103,6 +107,16 @@ func (s *Server) handleNet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.src.Net())
 }
 
+// handleHealthReport 返回健康评估；尚未完成首轮采样时返回 503，前端据此显示“评估中”。
+func (s *Server) handleHealthReport(w http.ResponseWriter, r *http.Request) {
+	rep := s.src.Health()
+	status := http.StatusOK
+	if !rep.Ready {
+		status = http.StatusServiceUnavailable
+	}
+	writeJSON(w, status, rep)
+}
+
 func (s *Server) handleServices(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.src.Services())
 }
@@ -125,7 +139,16 @@ func (s *Server) renderPage(w http.ResponseWriter, name string) {
 		Footer string
 		Script string
 		Auth   bool
-	}{Active: name, Title: spec.title, Footer: spec.footer, Script: spec.script, Auth: s.cfg.AuthEnabled()}
+		// EasyTier 控制导航栏「组网」入口的显示，未安装 easytier-cli 时隐藏。
+		EasyTier bool
+	}{
+		Active:   name,
+		Title:    spec.title,
+		Footer:   spec.footer,
+		Script:   spec.script,
+		Auth:     s.cfg.AuthEnabled(),
+		EasyTier: s.easytierAvailable(),
+	}
 
 	var buf bytes.Buffer
 	if err := t.ExecuteTemplate(&buf, "layout", data); err != nil {
@@ -146,8 +169,12 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 		"auth":          s.cfg.AuthEnabled(),
 		"destructive":   s.cfg.AllowDestructive,
 		"docker":        s.docker != nil,
+		"easytier":      s.easytier != nil,
+		"files":         s.filesRoot != "",
 		"trend_minutes": 60,
 		"compose_write": s.docker != nil,
+		"compose_up":    s.docker != nil && s.cfg.AllowDestructive,
+		"proc_kill":     s.cfg.Proc.AllowKill,
 	})
 }
 
@@ -212,6 +239,7 @@ func (s *Server) handleProcDetail(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, d)
 }
 
+// handleHealth 返回探活结果，不泄露敏感信息。
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")

@@ -1,8 +1,14 @@
+{{/*
+  probes.html：拨测监控页内容片段。列出 HTTP/TCP 拨测目标的可用性与延迟，
+  数据由 probes.js 渲染。
+*/}}
 {{define "content"}}
 <main class="wrap probes">
   <div class="toolbar">
-    <span class="count" id="probeCount">--</span>
-    <button type="button" class="btn" id="refresh">立即检测</button>
+    <div class="tb-right">
+      <span class="count" id="probeCount">--</span>
+      <button type="button" class="btn sm" id="refresh">立即检测</button>
+    </div>
   </div>
   <div class="plist" id="probeList">
     <div class="empty">加载中…</div>

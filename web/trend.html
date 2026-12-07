@@ -1,14 +1,22 @@
+{{/*
+  trend.html：历史趋势页内容片段。提供 1/5/15/60 分钟区间切换与 CSV 导出入口，
+  曲线由 trend.js 用 Canvas 自绘。
+*/}}
 {{define "content"}}
 <main class="wrap trend">
   <div class="toolbar">
-    <div class="seg" id="rangeSeg">
-      <button type="button" data-min="1">1 分钟</button>
-      <button type="button" data-min="5">5 分钟</button>
-      <button type="button" data-min="15">15 分钟</button>
-      <button type="button" data-min="60" class="on">1 小时</button>
+    <div class="tb-left">
+      <div class="seg" id="rangeSeg">
+        <button type="button" data-min="1">1 分钟</button>
+        <button type="button" data-min="5">5 分钟</button>
+        <button type="button" data-min="15">15 分钟</button>
+        <button type="button" data-min="60" class="on">1 小时</button>
+      </div>
     </div>
-    <a class="btn sm ghost" id="csvLink" href="/api/export?type=trend&minutes=60">导出 CSV</a>
-    <span class="count" id="pointCount">--</span>
+    <div class="tb-right">
+      <span class="count" id="pointCount">--</span>
+      <a class="btn sm ghost" id="csvLink" href="/api/export?type=trend&minutes=60">导出 CSV</a>
+    </div>
   </div>
 
   <section class="card accent-blue">

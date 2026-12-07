@@ -1,3 +1,7 @@
+{{/*
+  login.html：登录页独立模板（不套用 layout.html）。左侧为产品介绍，
+  右侧为用户名/密码表单，提交到 /login，错误信息由服务端注入。
+*/}}
 {{define "login"}}<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -5,30 +9,72 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>gomon · 登录</title>
-<link rel="stylesheet" href="/style.css?v=3">
+<link rel="stylesheet" href="/style.css?v=8">
 <link rel="icon" href="data:,">
 </head>
 <body class="login-body">
-<main class="login-wrap">
-  <form class="login-card" method="post" action="/login" autocomplete="on">
+<main class="login-shell">
+  <section class="login-intro">
     <div class="login-brand">
       <span class="pulse live"></span>
       <span class="logo">gomon</span>
+      <span class="badge live">在线</span>
     </div>
-    <p class="login-sub">轻量 Linux 监控面板</p>
-    {{if .Error}}<div class="notice">{{.Error}}</div>{{end}}
-    <label class="field">
-      <span>用户名</span>
-      <input name="user" type="text" autocomplete="username" required autofocus>
-    </label>
-    <label class="field">
-      <span>密码</span>
-      <input name="password" type="password" autocomplete="current-password" required>
-    </label>
-    <input type="hidden" name="next" value="{{.Next}}">
-    <button class="btn primary" type="submit">登录</button>
-  </form>
+    <h1 class="login-title">轻量 Linux<br><span>监控面板</span></h1>
+    <p class="login-desc">实时掌握 CPU、内存、磁盘、网络与容器状态，单文件部署，无需外部依赖。</p>
+    <ul class="login-points">
+      <li>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>
+        实时指标、历史趋势与告警中心
+      </li>
+      <li>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/></svg>
+        Docker 容器管理与项目状态查看
+      </li>
+      <li>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/></svg>
+        日志查看、拨测与端口连接分析
+      </li>
+    </ul>
+    <div class="login-chips">
+      <span class="chip">Go 标准库</span>
+      <span class="chip">零第三方依赖</span>
+      <span class="chip">资源内嵌</span>
+    </div>
+  </section>
+
+  <section class="login-main">
+    <form class="login-form" method="post" action="/login" autocomplete="on">
+      <header class="login-head">
+        <h2>登录控制台</h2>
+        <p>使用管理员账号继续</p>
+      </header>
+      {{if .Error}}
+      <div class="notice login-error" role="alert">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/></svg>
+        <span>{{.Error}}</span>
+      </div>
+      {{end}}
+      <div class="field">
+        <label for="user">用户名</label>
+        <input id="user" name="user" type="text" autocomplete="username" placeholder="请输入用户名" required autofocus>
+      </div>
+      <div class="field">
+        <label for="password">密码</label>
+        <span class="input-wrap">
+          <input id="password" name="password" type="password" autocomplete="current-password" placeholder="请输入访问密码" required>
+          <button type="button" class="reveal" id="reveal" aria-label="显示密码" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </span>
+      </div>
+      <input type="hidden" name="next" value="{{.Next}}">
+      <button class="btn primary login-submit" type="submit">登录</button>
+      <p class="login-foot">会话保存在本机内存中，服务重启后需重新登录。</p>
+    </form>
+  </section>
 </main>
+<script src="/login.js" defer></script>
 </body>
 </html>
 {{end}}

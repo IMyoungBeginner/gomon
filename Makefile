@@ -2,8 +2,10 @@ BIN      := gomon
 VERSION  ?= dev
 GOFLAGS  := -buildvcs=false
 LDFLAGS  := -s -w -X main.version=$(VERSION)
+PREFIX   ?= /opt/gomon
+UNIT     ?= gomon.service
 
-.PHONY: all build test vet run build-all clean
+.PHONY: all build test vet run build-all clean deploy
 
 all: build
 
@@ -28,3 +30,17 @@ build-all:
 
 clean:
 	rm -rf $(BIN) dist
+
+# 本机快速更新：编译后原子替换已安装的二进制并重启服务
+deploy: build
+	@echo ">> 安装到 $(PREFIX)/$(BIN)"
+	@sudo install -m 0755 $(BIN) $(PREFIX)/$(BIN).new
+	@sudo mv $(PREFIX)/$(BIN).new $(PREFIX)/$(BIN)
+	@echo ">> 重启 $(UNIT)"
+	@if systemctl list-unit-files 2>/dev/null | grep -q '^$(UNIT)'; then \
+		sudo systemctl restart $(UNIT); \
+		sleep 1; \
+		sudo systemctl --no-pager --lines=5 status $(UNIT) || true; \
+	else \
+		echo "未找到 systemd 单元 $(UNIT)，请先执行 sudo bash install.sh"; \
+	fi
